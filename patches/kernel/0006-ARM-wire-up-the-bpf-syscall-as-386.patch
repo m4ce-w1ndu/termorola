@@ -1,0 +1,68 @@
+From e6ec16f2f3f959a0c5ed7ef2a81902308268af5e Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:19:03 +0100
+Subject: [PATCH 6/7] ARM: wire up the bpf syscall as 386
+
+Same number as upstream ARM (__NR_bpf = 386), so unmodified userspace
+(bionic, Android's libbpf_android) reaches it. 386 is the first free slot
+after the memfd_create backport (385); __NR_syscalls (388) already covers
+it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ arch/arm/include/asm/unistd.h | 1 +
+ arch/arm/kernel/calls.S       | 1 +
+ include/linux/syscalls.h      | 2 ++
+ kernel/sys_ni.c               | 1 +
+ 4 files changed, 5 insertions(+)
+
+diff --git a/arch/arm/include/asm/unistd.h b/arch/arm/include/asm/unistd.h
+index 1d2edabc1e4..d70e59e9859 100644
+--- a/arch/arm/include/asm/unistd.h
++++ b/arch/arm/include/asm/unistd.h
+@@ -407,6 +407,7 @@
+ #define __NR_seccomp			(__NR_SYSCALL_BASE+383)
+ #define __NR_getrandom			(__NR_SYSCALL_BASE+384)
+ #define __NR_memfd_create		(__NR_SYSCALL_BASE+385)
++#define __NR_bpf			(__NR_SYSCALL_BASE+386)
+ 
+ /*
+  * The following SWIs are ARM private.
+diff --git a/arch/arm/kernel/calls.S b/arch/arm/kernel/calls.S
+index 03f3c47f038..515e78e2c19 100644
+--- a/arch/arm/kernel/calls.S
++++ b/arch/arm/kernel/calls.S
+@@ -395,6 +395,7 @@
+ 		CALL(sys_seccomp)
+ 		CALL(sys_getrandom)
+ /* 385 */	CALL(sys_memfd_create)
++		CALL(sys_bpf)
+ #ifndef syscalls_counted
+ .equ syscalls_padding, ((NR_syscalls + 3) & ~3) - NR_syscalls
+ #define syscalls_counted
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index 7d3db143a3d..bfcb5371aa2 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -814,6 +814,8 @@ asmlinkage long sys_timerfd_gettime(int ufd, struct itimerspec __user *otmr);
+ asmlinkage long sys_eventfd(unsigned int count);
+ asmlinkage long sys_eventfd2(unsigned int count, int flags);
+ asmlinkage long sys_memfd_create(const char __user *uname_ptr, unsigned int flags);
++union bpf_attr;
++asmlinkage long sys_bpf(int cmd, union bpf_attr __user *attr, unsigned int size);
+ asmlinkage long sys_fallocate(int fd, int mode, loff_t offset, loff_t len);
+ asmlinkage long sys_old_readdir(unsigned int, struct old_linux_dirent __user *, unsigned int);
+ asmlinkage long sys_pselect6(int, fd_set __user *, fd_set __user *,
+diff --git a/kernel/sys_ni.c b/kernel/sys_ni.c
+index b97ab3a6dc9..781ffe4ec93 100644
+--- a/kernel/sys_ni.c
++++ b/kernel/sys_ni.c
+@@ -192,6 +192,7 @@ cond_syscall(compat_sys_timerfd_gettime);
+ cond_syscall(sys_eventfd);
+ cond_syscall(sys_eventfd2);
+ cond_syscall(sys_memfd_create);
++cond_syscall(sys_bpf);
+ 
+ /* performance counters: */
+ cond_syscall(sys_perf_event_open);

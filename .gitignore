@@ -1,0 +1,11 @@
+# synced/built trees, binaries, logs (not ours to version or too big)
+src/
+out/
+tools/
+*.log
+# device-unique data: partition images (TA, modemst*, fsg...) and raw device dumps
+backup/
+baseline/*/getprop.txt
+baseline/*/logcat-all.txt
+baseline/*/kallsyms.txt
+baseline/*/syms.txt

@@ -1,0 +1,1634 @@
+net-other 9ad27a489ee net: af_key: fix sleeping under rcu
+security 328ebc67d73 UPSTREAM: selinux: Remove unnecessary check of array base in selinux_set_mapping()
+security 9f65ff04728 security: replace strict_strto*() with kstrto*()
+security 114dbb655d4 selinux: normalize audit log formatting
+security 9469cb15aea selinux: call WARN_ONCE() instead of calling audit_log_start()
+security 1e5ed052585 security: Used macros from compiler.h instead of __attribute__((...))
+security 083fff1bc6b KEYS: put keyring if install_session_keyring_to_cred() fails
+security a3bf812819f selinux: avc_has_perm_flags has no more users
+security 771c37c143b selinux: ensure that the cached NetLabel secattr matches the desired SID
+security af64c6a3cae selinux: fix problems in netnode when BUG() is compiled out
+security 0219790ef48 selinux: remove 'flags' parameter from inode_has_perm
+security bfd5f2bb5fa selinux: remove 'flags' parameter from avc_audit()
+security 083d34b30cc SELinux: remove crazy contortions around proc
+security 085fd767fa3 xattr: Constify ->name member of "struct xattr".
+security a00c3e59c24 lsm: split the xfrm_state_alloc_security() hook implementation
+security 439320be37d selinux: fix double free
+security db6451e51b5 selinux: cleanup the XFRM header
+net-other 5febcdc1a26 selinux: add gfp argument to security_xfrm_policy_alloc and fix callers
+security df7ad13de80 selinux: sel_avc_get_stat_idx should increase position index
+security ba624c3fa4e selinux: ensure we cleanup the internal AVC counters on error in avc_update()
+security 7ff4779bef1 SELinux: use define for number of bits in the mnt flags mask
+misc d5d487f84b0 fs: switch order of CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH checks
+cgroup 8035c7563cf Revert "cgroup: prefer %pK to %p"
+cgroup 0fc07b57e6e cgroup: refactor hierarchy_id handling
+cgroup 1e4370db10c cgroup: drop hierarchy_id_lock
+cgroup 6ebba3cb20a cgroup: make hierarchy_id use cyclic idr
+cgroup edfcab1c99f cgroup: implement task_cgroup_path_from_hierarchy()
+cgroup 6c94b4051a4 cgroup: make cgroup_is_removed() static
+cgroup 4d255acaebf cgroup: add cgroup->serial_nr and implement cgroup_next_sibling()
+cgroup 9f543277391 cgroup: update iterators to use cgroup_next_sibling()
+security 19e731ebab3 device_cgroup: simplify cgroup tree walk in propagate_exception()
+cgroup 818996f8846 cgroup: mark "tasks" cgroup file as insane
+cgroup f51a8c54dea cgroup: mark "notify_on_release" and "release_agent" cgroup files insane
+cgroup cef88599138 cgroup: clean up the cftype array for the base cgroup files
+cgroup 457c96a7d41 cgroup: remove now unused css_depth()
+cgroup ac2f85a3e8f cgroup: consistently use @cset for struct css_set variables
+cgroup edf3b2a7fd4 cgroup: bring some sanity to naming around cg_cgroup_link
+cgroup 2527990b97d cgroup: use kzalloc() instead of kmalloc()
+cgroup 3440b8c3264 cgroup: clean up css_[try]get() and css_put()
+cgroup 8a48234cb0e cgroup: rename CGRP_REMOVED to CGRP_DEAD
+cgroup 8df52596bca cgroup: drop unnecessary RCU dancing from __put_css_set()
+cgroup 5b06ce3e0bf cgroup: remove cgroup->count and use
+cgroup 9681e9f5e0f cgroup: reorder the operations in cgroup_destroy_locked()
+cgroup 0a1ff317c6f Revert "android_task_tuning: use SCHED_RR for visible apps and higher priority for top app"
+cgroup 5053b602837 Revert "cgroups/android: refactor android task tuning"
+cgroup 422d32383e8 Revert "WORKAROUND: cgroups: kill buggy camera apps when moving it to background"
+cgroup 0951664c7bc Revert "a6010: cgroup: android_task_tune: use normal priority for foreground tasks"
+cgroup 2ca2f2d78af Revert "ANDROID: cgroup/sched: detect top running app for in-kernel handling"
+misc 8cc75e520ff Revert "[HACK] ANDROID: power, signal:  prevent going to sleep during system shutdown by hooking SIGKILL sended to zygote"
+cgroup 735d1c74c74 Revert "cgroup/cpusets: Android task priority tuning"
+cgroup 401de38a9af cgroup: revert "cgroup: use a dedicated workqueue for cgroup destruction"
+arch-arm f3feb9671d5 a6010: update defconfig (scripted)
+cgroup 7606ee90fed cgroup: split cgroup destruction into two steps
+cgroup 6fc36bb8a04 cgroup: use percpu refcnt for cgroup_subsys_states
+cgroup 7136678f1a1 cgroup: update sane_behavior documentation
+cgroup 626d75ffaa3 !fixup: cgroup: disallow rename(2) if sane_behavior
+cgroup 89872d19218 cgroup: fix memory leak in cgroup_rm_cftypes()
+cgroup bb258a2e1ae cgroup: make serial_nr_cursor available throughout cgroup.c
+cgroup fa3b6b7a4ac cgroup: convert cgroup_cft_commit() to use cgroup_for_each_descendant_pre()
+cgroup 39daeeea4e4 cgroup: clean up cgroup_serial_nr_cursor
+cgroup f84e64e0e92 cgroup: rename cont to cgrp
+cgroup 380e891c9da cgroup: convert CFTYPE_* flags to enums
+cgroup 71ef2cbf5a3 cgroup: prefix global variables with "cgroup_"
+cgroup ccfd7a0bdd7 cgroup: remove cgroup->actual_subsys_mask
+cgroup 7d68095d31c cgroup: clean up find_css_set() and friends
+cgroup eb8e0fd4b15 cgroup: s/for_each_subsys()/for_each_root_subsys()/
+cgroup c2cce232be4 cgroup: move init_css_set initialization inside cgroup_mutex
+cgroup af8d3fe7929 cgroup: implement for_each_[builtin_]subsys()
+cgroup 3acf97f98fa cgroup: reserve ID 0 for dummy_root and 1 for unified hierarchy
+cgroup 4740ce8fa01 cgroup: fix cgroupfs_root early destruction path
+cgroup 1533485d6eb cgroup: grab cgroup_mutex in drop_parsed_module_refcounts()
+cgroup a6427085998 cgroup: fix RCU accesses around task->cgroups
+cgroup a9374eb57e2 cgroup: always use RCU accessors for protected accesses
+cgroup 0d8514eba97 cgroup: fix deadlock on cgroup_mutex via drop_parsed_module_refcounts()
+cgroup bae81200a77 cgroup: CGRP_ROOT_SUBSYS_BOUND should be ignored when comparing mount options
+cgroup 51042c07ba8 cgroup: CGRP_ROOT_SUBSYS_BOUND should also be ignored when mounting an existing hierarchy
+cgroup 43a27e9669b cgroup: remove bcache_subsys_id which got added stealthily
+cgroup e2f6bdaf23e cgroup: minor updates around cgroup_clear_directory()
+cgroup b30a9ccd717 cgroup: fix error path of cgroup_addrm_files()
+cgroup 1645511e5a9 cgroup: fix cgroup_add_cftypes() error handling
+cgroup 691266024e7 cgroup: separate out cgroup_base_files[] handling out of cgroup_populate/clear_dir()
+cgroup fe6222c64f1 cgroup: update error handling in cgroup_populate_dir()
+cgroup 07f9bdb4e6c cgroup: use for_each_subsys() instead of for_each_root_subsys() in cgroup_populate/clear_dir()
+cgroup 05c8d11aa9b cgroup: make rebind_subsystems() handle file additions and removals with proper error handling
+cgroup 5620045f990 cgroup: move number_of_cgroups test out of rebind_subsystems() into cgroup_remount()
+cgroup 0b820d39f23 cgroup: replace task_cgroup_path_from_hierarchy() with task_cgroup_path()
+cgroup 2f39547de83 cgroup: move module ref handling into rebind_subsystems()
+cgroup 1be2f431b47 cgroup: remove gratuituous BUG_ON()s from rebind_subsystems()
+cgroup d60e138f1e5 cgroup: fix a leak when percpu_ref_init() fails
+cgroup b8cde2aaa65 cgroup: remove sparse tags from offline_css()
+cgroup dd6e35df251 cgroup: remove struct cgroup_seqfile_state
+cgroup cf66850e390 Revert "cpuset,mempolicy: fix sleeping function called from invalid context"
+cgroup 843877e29d8 Revert "cpuset: Make cpusets restore on hotplug"
+cgroup f3471a1241f Revert "cpuset: fix a race condition in __cpuset_node_allowed_softwall()"
+cgroup 511b33d2cd8 Revert "cpuset: Fix memory allocator deadlock"
+cgroup 2514a682fb9 Revert "cpuset: fix the return value of cpuset_write_u64()"
+cgroup cb8c27bb5fd cpuset: remove redundant check in cpuset_cpus_allowed_fallback()
+cgroup 0384b6690c6 cpuset: cleanup guarantee_online_{cpus|mems}()
+cgroup 1410a49a316 cpuset: remove unnecessary variable in cpuset_attach()
+cgroup d1e798fb85d cpuset: remove cpuset_test_cpumask()
+cgroup 1389558c768 cpuset: re-structure update_cpumask() a bit
+cgroup 553fd49c260 cpuset: let hotplug propagation work wait for task attaching
+cgroup 96815cc63c1 cpuset: remove async hotplug propagation work
+cgroup 61b89ba837a cpuset: record old_mems_allowed in struct cpuset
+cgroup f056f280bad cpuset: introduce effective_{cpumask|nodemask}_cpuset()
+cgroup b41967395f4 cpuset: allow to keep tasks in empty cpusets
+cgroup 6c03b1ad178 cpuset: allow to move tasks to empty cpusets
+cgroup a8bc52b8f72 cpuset: fix to migrate mm correctly in a corner case
+cgroup 023b153649b cpuset: rename @cont to @cgrp
+cgroup 63b172d840c cpuset: get rid of the useless forward declaration of cpuset
+cgroup 778dd69141d cpuset: relocate a misplaced comment
+cgroup dcdca252102 cgroup: more naming cleanups
+cgroup c5465e9a37b cgroup: convert cgroup_ida to cgroup_idr
+cgroup 16de5f26c28 cgroup: document how cgroup IDs are assigned
+cgroup e7304c01bc6 cgroup: implement cgroup_from_id()
+cgroup 1c2e5ccfd54 cgroup: restructure the failure path in cgroup_write_event_control()
+cgroup a73e9cc6b80 cgroup: rename cgroup_pidlist->mutex
+net-other 81f97bf7ac1 netprio_cgroup: pass around @css instead of @cgroup and kill struct cgroup_netprio_state
+misc ec04e40b078 hugetlb_cgroup: pass around @hugetlb_cgroup instead of @cgroup
+cgroup acee2c0f1cb cgroup: add subsystem pointer to cgroup_subsys_state
+cgroup 35f1d23d18e cgroup: add/update accessors which obtain subsys specific data from css
+cgroup 314f3de0cd6 cgroup: add css_parent()
+cgroup 1fa1a458985 cpuset: drop "const" qualifiers from struct cpuset instances
+cgroup 8d6a69c62b5 Revert "memcg: reparent charges of children before processing parent"
+cgroup a404025a23d cgroup: pass around cgroup_subsys_state instead of cgroup in subsystem methods
+cgroup fc37e5bdbbc cgroup: add subsys backlink pointer to cftype
+cgroup 687a5460a28 cgroup: pin cgroup_subsys_state when opening a cgroupfs file
+cgroup 633ec5e47a3 cgroup: add cgroup->dummy_css
+cgroup c2f47114e7c cgroup: pass around cgroup_subsys_state instead of cgroup in file methods
+cgroup 63327d20643 cgroup: convert cgroup_next_sibling() to cgroup_next_child()
+cgroup ef1bf208c78 cgroup: always use cgroup_next_child() to walk the children list
+cgroup ad92194470f cgroup: make hierarchy iterators deal with cgroup_subsys_state instead of cgroup
+cgroup e653b4caa05 cgroup: relocate cgroup_advance_iter()
+cgroup b0c8605e702 cgroup: rename cgroup_iter to cgroup_task_iter
+cgroup 10fe346ba8f cgroup: make cgroup_task_iter remember the cgroup being iterated
+cgroup eb17af30c7d cgroup: remove struct cgroup_scanner
+cgroup 45213fd2b3b cgroup: make task iterators deal with cgroup_subsys_state instead of cgroup
+cgroup 1f698f80f81 cgroup: make cftype->[un]register_event() deal with cgroup_subsys_state instead of cgroup
+cgroup 25ecd4b6c25 cgroup: make cgroup_taskset deal with cgroup_subsys_state instead of cgroup
+cgroup 8bc1fca96ab cgroup: unexport cgroup_css()
+cgroup d695d098f26 cgroup: make css_for_each_descendant() and friends include the origin css in the iteration
+cgroup b578530eb85 cgroup: always use cgroup_css()
+cgroup 8f766156a3b cgroup: rename cgroup_subsys_state->dput_work and its callback function
+cgroup 451ac4b88e7 cgroup: add cgroup_subsys_state->parent
+cgroup c568545e5fc cgroup: cgroup_css_from_dir() now should be called with RCU read locked
+cgroup e79b867b327 cgroup: make cgroup_file_open() rcu_read_lock() around cgroup_css() and add cfent->css
+cgroup 8ac8fada0cc cgroup: add __rcu modifier to cgroup->subsys[]
+cgroup 3cf95d91d6f cgroup: reorganize css init / exit paths
+cgroup 37d8aab3905 cgroup: move cgroup->subsys[] assignment to online_css()
+cgroup 14efcd9c6a1 cgroup: bounce cgroup_subsys_state ref kill confirmation to a work item
+cgroup 6ffeb8d2479 cgroup: replace cgroup->css_kill_cnt with ->nr_css
+cgroup dcb294d2893 cgroup: decouple cgroup_subsys_state destruction from cgroup destruction
+cgroup 5a1d5a704cc cgroup: factor out kill_css()
+cgroup 63dfee38d83 cgroup: move subsys file removal to kill_css()
+cgroup 94b050b8ee6 cgroup: RCU protect each cgroup_subsys_state release
+cgroup 359d6655408 cgroup: use css_get() in cgroup_create() to check CSS_ROOT
+cgroup bb53d7a7fc3 cgroup: change cgroup_from_id() to css_from_id()
+cgroup 0c749a52a3a cgroup: fix subsystem file accesses on the root cgroup
+cgroup 1d6cbbc4866 cgroup: fix cgroup_write_event_control()
+cgroup 39151dd2569 cgroup: rename cgroup_css_from_dir() to css_from_dir() and update its syntax
+cgroup e7f8b70d3b5 cgroup: make cgroup_css() take cgroup_subsys * instead and allow NULL subsys
+cgroup eeb6faeb13c cgroup: implement CFTYPE_NO_PREFIX
+cgroup 571d104ea10 cgroup: make cgroup_event hold onto cgroup_subsys_state instead of cgroup
+cgroup 875cde8f47e cgroup: make cgroup_write_event_control() use css_from_dir() instead of __d_cgrp()
+cgroup eceb5d9f349 cgroup: fix cgroup_css() invocation in css_from_id()
+cgroup bdb89b0e100 cgroup: fix rmdir EBUSY regression in 3.11
+cgroup ba2cbc51166 cgroup: fix cgroup post-order descendant walk of empty subtree
+cgroup a786187256f cgroup: kill css_id
+net-other 0f78466d4fa cgroup: netprio: remove unnecessary task_netprioidx
+net-sched 20a511c053b cgroup: cls: remove unnecessary task_cls_classid
+security 34c59d51764 device_cgroup: remove can_attach
+cgroup f4ea4511c0e cgroup: use a dedicated workqueue for cgroup destruction
+cgroup 79e79fc8960 cgroup, memcg: move cgroup_event implementation to memcg
+cgroup 735fdeb078c memcg: convert to use cgroup_is_descendant()
+cgroup e51a00a8592 memcg: convert to use cgroup id
+cgroup d03822f271e memcg: fail to create cgroup if the cgroup id is too big
+cgroup 72d09f7f4b2 memcg: stop using css id
+cgroup cefb4267c27 memcg: cgroup_write_event_control() now knows @css is for memcg
+cgroup 71679e2a026 cgroup, memcg: move cgroup->event_list[_lock] and event callbacks into memcg
+cgroup dad4bd2e1a1 cgroup: unexport cgroup_css() and remove __file_cft()
+cgroup ce62820c90e memcg: remove cgroup_event->cft
+cgroup 36aabe066b6 cgroup: fix cgroup_subsys_state leak for seq_files
+cgroup 24044f92586 cgroup: don't skip seq_open on write only opens on pidlist files
+cgroup 362b62d61b1 cgroup: remove cftype->release()
+cgroup e0603936298 cgroup: implement delayed destruction for cgroup_pidlist
+cgroup 367d53846a4 cgroup: introduce struct cgroup_pidlist_open_file
+cgroup 9bd95a29071 cgroup: refactor cgroup_pidlist_find()
+cgroup 23a3b0d9555 cgroup: remove cgroup_pidlist->rwsem
+cgroup ef2553b3456 cgroup: load and release pidlists from seq_file start and stop respectively
+cgroup 92d12b5a517 cgroup: remove cgroup_pidlist->use_count
+cgroup 986098f68dc cgroup: don't guarantee cgroup.procs is sorted if sane_behavior
+net-other 06f7bd7e250 netprio_cgroup: convert away from cftype->read_map()
+misc ebff73894d9 hugetlb_cgroup: convert away from cftype->read()
+cgroup 5b6de93a34c cgroup: remove cftype->read(), ->read_map() and ->write()
+cgroup 10dc383fa37 cgroup: unify cgroup_write_X64() and cgroup_write_string()
+cgroup a6396681222 cgroup: unify read path so that seq_file is always used
+cgroup eb9e8cb0d27 cgroup: generalize cgroup_pidlist_open_file
+cgroup 1ae871670a7 cgroup: attach cgroup_open_file to all cgroup files
+misc ee629041ccd cgroup, sched: convert away from cftype->read_map()
+cgroup b90d8c30dab memcg: convert away from cftype->read() and ->read_map()
+cgroup 706dbd428e3 cpuset: convert away from cftype->read()
+cgroup 7c195eeba89 cgroup: replace cftype->read_seq_string() with cftype->seq_show()
+cgroup fe01c8384dc cgroup: unify pidlist and other file handling
+cgroup 8634bdae8d9 cgroup: fix cgroup_create() error handling path
+cgroup 294deda92d8 cgroup: css iterations and css_from_dir() are safe under cgroup_mutex
+cgroup f90d6c7cc19 cgroup: make for_each_subsys() useable under cgroup_root_mutex
+cgroup 9a72f951108 cgroup: reorder operations in cgroup_create()
+cgroup a671694aa27 cgroup: combine css handling loops in cgroup_create()
+cgroup 9dc043c517b cgroup: factor out cgroup_subsys_state creation into create_css()
+cgroup f9c7b062b58 cgroup: implement for_each_css()
+cgroup cd660439a4e cgroup: remove for_each_root_subsys()
+cgroup b15eddc4fea cgroup: fix missing unlock on error in cgroup_load_subsys()
+cgroup d509f1d21b1 cgroup: fix fail path in cgroup_load_subsys()
+cgroup 57df4ab0a12 cgroup: don't recycle cgroup id until all csses' have been destroyed
+cgroup 0ab08110bfc cgroup: remove stray references to css_id
+cgroup 51d7386351d cgroup: trivial style updates
+cgroup 11f3d700935 cgroup: use an ordered workqueue for cgroup destruction
+cgroup b3e824223ef cgroup: fix error return value in cgroup_mount()
+cgroup cf6c94f6636 cgroup: fix error return from cgroup_create()
+cgroup e895ae33cf4 cgroup: fix locking in cgroup_cfts_commit()
+cgroup 59f6cb7b3ce cgroup: drop module support
+cgroup 3e41101a296 cgroup: clean up cgroup_subsys names and initialization
+cgroup 63d3e54ec62 cgroup: rename cgroup_subsys->subsys_id to ->id
+cgroup 773b032fe4a cgroup: update locking in cgroup_show_options()
+cgroup 666c3b9eae3 cgroup: remove cgroup_root_mutex
+cgroup 30f525e8f3e cgroup: protect modifications to cgroup_idr with cgroup_mutex
+cgroup b9ec0232af4 Revert "Revert "cpuset: Make cpusets restore on hotplug""
+cgroup 5842d5f56c5 cgroup: improve css_from_dir() into css_tryget_from_dir()
+cgroup 26d89ec0d96 cgroup: introduce cgroup_tree_mutex
+cgroup 3a3cd14768f cgroup: release cgroup_mutex over file removals
+cgroup 6475fab1cf8 cgroup: restructure locking and error handling in cgroup_mount()
+cgroup f1e6fe190ca cgroup: factor out cgroup_setup_root() from cgroup_mount()
+cgroup 9389e6feacd cgroup: update cgroup name handling
+cgroup 306764cacac cgroup: make cgroup_subsys->base_cftypes use cgroup_add_cftypes()
+cgroup 2a22c45dddd cgroup: update the meaning of cftype->max_write_len
+cgroup 997e4823454 cgroup: introduce cgroup_init/exit_cftypes()
+cgroup 1e1b0ddef8e cgroup: introduce cgroup_ino()
+cgroup c5d2f1e35ac consolidate simple ->d_delete() instances
+cgroup cca687be3c6 cgroup: misc preps for kernfs conversion
+cgroup 9baf1d71ad4 block: fix blkcg
+cgroup 59eb12fa5f8 cgroup: unbreak freezer
+cgroup 16b14f680b6 REVERTME: fixup blkcg
+arch-arm 4bd719eac62 a6010: update defconfig (scripted)
+kernfs-sysfs 64b97441710 sysfs, kernfs: add skeletons for kernfs
+kernfs-sysfs 0156b44e7a0 sysfs: sysfs_link_sibling(): fix typo in comment
+kernfs-sysfs 2262e4b056e sysfs: kill sysfs_sb declaration in fs/sysfs/inode.c.
+kernfs-sysfs 2fe553de129 sysfs_notify is only possible on file attributes
+kernfs-sysfs 41eed1d644e convert sysfs
+kernfs-sysfs ac119206ef0 sysfs: add support for binary attributes in groups
+kernfs-sysfs 7a0ee99b9c3 sysfs: prevent warning when only using binary attributes
+kernfs-sysfs dd0f70e8f8f sysfs: add sysfs_create/remove_groups()
+kernfs-sysfs 80e17d2a029 sysfs: group.c: move EXPORT_SYMBOL_GPL() to the proper location
+kernfs-sysfs ee420c92429 sysfs: group.c: fix trailing whitespace
+kernfs-sysfs b78c03ea0a5 sysfs: group.c: fix up some * coding style issues
+kernfs-sysfs 6ab55319257 sysfs: group.c: fix up broken string coding style
+kernfs-sysfs 3fe1125cc55 sysfs: group.c: add kerneldoc for sysfs_remove_group
+kernfs-sysfs 2b3933ad211 sysfs: group: update copyright to add myself and the LF
+kernfs-sysfs 778d4207a64 sysfs: fix placement of EXPORT_SYMBOL()
+kernfs-sysfs 71230e3b540 sysfs: remove trailing whitespace
+kernfs-sysfs 6702deb6d7b sysfs: fix up space coding style issues
+kernfs-sysfs e4be30f36f0 sysfs: fix up 80 column coding style issues
+kernfs-sysfs a27064547ad sysfs: fix up uaccess.h coding style warnings
+kernfs-sysfs b8bf77299fe sysfs: dir.c: fix up odd do/while indentation
+kernfs-sysfs f9a46a7f6ef sysfs: file.c: fix up broken string warnings
+kernfs-sysfs ba079aab07c sysfs: sysfs.h: fix coding style issues
+kernfs-sysfs 7f8908abcdd sysfs: group.c: fix up kerneldoc
+kernfs-sysfs 07fa5f4f2c9 sysfs: use check_submounts_and_drop()
+kernfs-sysfs 152759b55ae sysfs: drop semicolon from to_sysfs_dirent() definition
+kernfs-sysfs cf356036848 sysfs: make attr namespace interface less convoluted
+kernfs-sysfs 15ee868c27d sysfs: remove ktype->namespace() invocations in directory code
+kernfs-sysfs 392943fcb9b sysfs: remove ktype->namespace() invocations in symlink code
+kernfs-sysfs deab349644a userns: Better restrictions on when proc and sysfs can be mounted
+kernfs-sysfs c7a24faad9b sysfs: Restrict mounting sysfs
+kernfs-sysfs e0c5e3e285d sysfs: drop kobj_ns_type handling
+kernfs-sysfs 992b48c2bc3 sysfs: clean up sysfs_get_dirent()
+kernfs-sysfs 13a76f3b7e6 sysfs: @name comes before @ns
+kernfs-sysfs 9ee575fe2eb sysfs: remove sysfs_addrm_cxt->parent_sd
+kernfs-sysfs 50cdcf7e5a6 kobject: grab an extra reference on kobject->sd to allow duplicate deletes
+kernfs-sysfs 0683992fd97 sysfs: make __sysfs_remove_dir() recursive
+kernfs-sysfs e8f8cca978c sysfs: introduce [__]sysfs_remove()
+kernfs-sysfs 66f1f84c888 sysfs: remove unused sysfs_buffer->pos
+kernfs-sysfs 1b36fcf544a sysfs: remove sysfs_buffer->needs_read_fill
+kernfs-sysfs 0003e7a1c96 sysfs: add sysfs_open_file_mutex
+kernfs-sysfs c899afac8c3 sysfs: remove sysfs_buffer->ops
+kernfs-sysfs bc1e37fb31b sysfs: rename sysfs_buffer to sysfs_open_file
+kernfs-sysfs d5fc5538bf6 sysfs: add sysfs_open_file->sd and ->file
+kernfs-sysfs 4d6c0a157bf sysfs: use transient write buffer
+kernfs-sysfs ceefaec9899 sysfs: use seq_file when reading regular files
+kernfs-sysfs d5df3ca5a3d sysfs: skip bin_buffer->buffer while reading
+kernfs-sysfs 6c05d32692b sysfs: collapse fs/sysfs/bin.c::fill_read() into read()
+kernfs-sysfs 261d4046164 sysfs: prepare path write for unified regular / bin file handling
+kernfs-sysfs 3c791483fc0 sysfs: add sysfs_bin_read()
+kernfs-sysfs e50272bf3c1 sysfs: copy bin mmap support from fs/sysfs/bin.c to fs/sysfs/file.c
+kernfs-sysfs 33937c77b2d sysfs: prepare open path for unified regular / bin file handling
+kernfs-sysfs 7a66f321c22 sysfs: merge regular and bin file handling
+kernfs-sysfs ca84f520fa6 sysfs: make sysfs_file_ops() follow ignore_lockdep flag
+kernfs-sysfs 4ef8734e30c sysfs/bin: Fix size handling overflow for bin_attribute
+kernfs-sysfs e5bc597ed93 sysfs: fix sysfs_write_file for bin file
+kernfs-sysfs 9d862cc533e sysfs: merge sysfs_elem_bin_attr into sysfs_elem_attr
+kernfs-sysfs 6fafe5fbb6e sysfs: honor bin_attr.attr.ignore_lockdep
+kernfs-sysfs 03bd8a1c93a sysfs: remove unused sysfs_get_dentry() prototype
+kernfs-sysfs 3928cdf493f sysfs: move sysfs_hash_and_remove() to fs/sysfs/dir.c
+kernfs-sysfs 0fee844d548 sysfs: separate out dup filename warning into a separate function
+kernfs-sysfs dc3a45da56c sysfs: return correct error code on unimplemented mmap()
+kernfs-sysfs 8e26ae8fd9c sysfs: use generic_file_llseek() for sysfs_file_operations
+kernfs-sysfs a2233aec4fc sysfs: rename sysfs_assoc_lock and explain what it's about
+kernfs-sysfs 1ab405d3551 Revert "sysfs: drop kobj_ns_type handling"
+kernfs-sysfs 356c03326d8 sysfs: handle duplicate removal attempts in sysfs_remove_group()
+kernfs-sysfs 4224b40fbc9 sysfs: use a separate locking class for open files depending on mmap
+kernfs-sysfs 64e12537c9c Revert "sysfs: handle duplicate removal attempts in sysfs_remove_group()"
+kernfs-sysfs 81d7c71ee35 sysfs: drop kobj_ns_type handling, take #2
+kernfs-sysfs 33da19ce014 sysfs: make __sysfs_add_one() fail if the parent isn't a directory
+kernfs-sysfs a5cd4150eae sysfs, kernfs: introduce kernfs_remove[_by_name[_ns]]()
+kernfs-sysfs c65534d1295 sysfs, kernfs: introduce kernfs_create_link()
+kernfs-sysfs 04a5ee79ba5 sysfs, kernfs: introduce kernfs_rename[_ns]()
+kernfs-sysfs 2a1907bf54b sysfs, kernfs: introduce kernfs_setattr()
+kernfs-sysfs 9063b65f52b sysfs, kernfs: replace sysfs_dirent->s_dir.kobj and ->s_attr.[bin_]attr with ->priv
+kernfs-sysfs b9c5a9df615 sysfs, kernfs: introduce kernfs_create_dir[_ns]()
+kernfs-sysfs 923139d6530 sysfs, kernfs: prepare read path for kernfs
+kernfs-sysfs d6d88ef4ac6 sysfs, kernfs: prepare write path for kernfs
+kernfs-sysfs a51e55fe4a7 sysfs, kernfs: prepare mmap path for kernfs
+kernfs-sysfs a2182cc81ae sysfs, kernfs: prepare open, release, poll paths for kernfs
+kernfs-sysfs 3757eaa6587 sysfs, kernfs: move sysfs_open_file to include/linux/kernfs.h
+kernfs-sysfs e177e333ada sysfs, kernfs: introduce kernfs_ops
+kernfs-sysfs d04b3ec2b93 sysfs, kernfs: add sysfs_dirent->s_attr.size
+kernfs-sysfs 23fa74428be sysfs, kernfs: remove SYSFS_KOBJ_BIN_ATTR
+kernfs-sysfs 2bda3598807 sysfs, kernfs: introduce kernfs_create_file[_ns]()
+kernfs-sysfs 33b12bafec3 sysfs, kernfs: remove sysfs_add_one()
+kernfs-sysfs 6a35a2c9e01 sysfs, kernfs: add kernfs_ops->seq_{start|next|stop}()
+kernfs-sysfs 262e0e91367 sysfs, kernfs: introduce kernfs_notify()
+kernfs-sysfs cf4b2adeae5 sysfs, kernfs: reorganize SYSFS_* constants
+kernfs-sysfs 2f33d37ba98 sysfs, kernfs: revamp sysfs_dirent active_ref lockdep annotation
+kernfs-sysfs e71180ea856 sysfs, kernfs: introduce kernfs[_find_and]_get() and kernfs_put()
+kernfs-sysfs e6e6e8a7bd2 sysfs, kernfs: move internal decls to fs/kernfs/kernfs-internal.h
+kernfs-sysfs 7d19765f1e6 sysfs, kernfs: move inode code to fs/kernfs/inode.c
+kernfs-sysfs c01c0d95656 sysfs, kernfs: move dir core code to fs/kernfs/dir.c
+kernfs-sysfs beb928a3a49 sysfs, kernfs: move file core code to fs/kernfs/file.c
+kernfs-sysfs e84bbd25ba6 sysfs, kernfs: move symlink core code to fs/kernfs/symlink.c
+kernfs-sysfs f806337f760 sysfs, kernfs: drop unused params from sysfs_fill_super()
+kernfs-sysfs fd1162ffec2 sysfs, kernfs: make sysfs_super_info->ns const
+kernfs-sysfs ba5f6b5f99b sysfs, kernfs: no need to kern_mount() sysfs from sysfs_init()
+kernfs-sysfs 33c0968ab28 sysfs, kernfs: introduce sysfs_root_sd
+kernfs-sysfs 018223b55dc sysfs, kernfs: implement kernfs_create/destroy_root()
+kernfs-sysfs 3f85aaee95c sysfs, kernfs: make super_blocks bind to different kernfs_roots
+kernfs-sysfs 4cc6693ce6d sysfs, kernfs: prepare mount path for kernfs
+kernfs-sysfs 862257706ea sysfs, kernfs: move mount core code to fs/kernfs/mount.c
+kernfs-sysfs 51a0294f165 sysfs, kernfs: make inode number ida per kernfs_root
+kernfs-sysfs 4d0427566df sysfs, kernfs: make sysfs_dirent definition public
+kernfs-sysfs 76451ce9d52 sysfs, kernfs: implement kernfs_ns_enabled()
+kernfs-sysfs d08aa9263b0 sysfs, kernfs: remove cross inclusions of internal headers
+kernfs-sysfs 7f9d3eadfee kernfs: update sysfs_init_inode_attrs()
+kernfs-sysfs c7910d92d42 kernfs: implement "trusted.*" xattr support
+kernfs-sysfs 93554007a99 sysfs, kernfs: remove duplicated include from file.c
+kernfs-sysfs ceb781fc66e sysfs: bail early from kernfs_file_mmap() to avoid spurious lockdep warning
+kernfs-sysfs 4d6876c6f58 kernfs: s/sysfs_dirent/kernfs_node/ and rename its friends accordingly
+kernfs-sysfs 79f31e36684 kernfs: drop s_ prefix from kernfs_node members
+kernfs-sysfs a4ee1b1d102 kernfs: s/sysfs/kernfs/ in various data structures
+kernfs-sysfs ade93951420 kernfs: s/sysfs/kernfs/ in constants
+kernfs-sysfs 68677955c8c kernfs: s/sysfs/kernfs/ in global variables
+kernfs-sysfs 544401b6786 kernfs: s/sysfs/kernfs/ in internal functions and whatever is left
+kernfs-sysfs 7bd1dada3ff kernfs: add @mode to kernfs_create_dir[_ns]()
+kernfs-sysfs 3bfdba89c87 kernfs: add REMOVED check to create and rename paths
+kernfs-sysfs c20760c558f kernfs: mark static names with KERNFS_STATIC_NAME
+kernfs-sysfs 2548745dfb0 kernfs: update kernfs_rename_ns() to consider KERNFS_STATIC_NAME
+kernfs-sysfs 3d6c9b0eb5a kernfs: allow negative dentries
+kernfs-sysfs 8bdaa7ac788 kernfs: add kernfs_dir_ops
+kernfs-sysfs c3f135991e6 kernfs: fix get_active failure handling in kernfs_seq_*()
+kernfs-sysfs 144daf721c1 kernfs: replace kernfs_node->u.completion with kernfs_root->deactivate_waitq
+kernfs-sysfs 13894e8fe3d kernfs: remove KERNFS_ACTIVE_REF and add kernfs_lockdep()
+kernfs-sysfs 188c4b9dbdd kernfs: remove KERNFS_REMOVED
+kernfs-sysfs 89caec43302 kernfs: restructure removal path to fix possible premature return
+kernfs-sysfs 5feb23a437b kernfs: invoke kernfs_unmap_bin_file() directly from __kernfs_remove()
+kernfs-sysfs 62e3815c7c9 kernfs: remove kernfs_addrm_cxt
+kernfs-sysfs 9098f5bc3ce kernfs: make kernfs_get_active() block if the node is deactivated but not removed
+kernfs-sysfs cb165941037 kernfs: implement kernfs_{de|re}activate[_self]()
+kernfs-sysfs 96a97731b23 kernfs, sysfs, driver-core: implement kernfs_remove_self() and its wrappers
+kernfs-sysfs e711dcb8bc3 kernfs: remove unnecessary NULL check in __kernfs_remove()
+kernfs-sysfs fc1ad722243 Revert "kernfs: remove unnecessary NULL check in __kernfs_remove()"
+kernfs-sysfs c3159808e99 Revert "kernfs, sysfs, driver-core: implement kernfs_remove_self() and its wrappers"
+kernfs-sysfs a25fa9e5231 Revert "kernfs: implement kernfs_{de|re}activate[_self]()"
+kernfs-sysfs c67d9353fa2 Revert "kernfs: make kernfs_get_active() block if the node is deactivated but not removed"
+kernfs-sysfs 4da0384fa6e Revert "kernfs: remove kernfs_addrm_cxt"
+kernfs-sysfs 662f38d019a Revert "kernfs: invoke kernfs_unmap_bin_file() directly from __kernfs_remove()"
+kernfs-sysfs 94369251980 Revert "kernfs: restructure removal path to fix possible premature return"
+kernfs-sysfs 8e215823234 Revert "kernfs: remove KERNFS_REMOVED"
+kernfs-sysfs 1232f197d86 Revert "kernfs: remove KERNFS_ACTIVE_REF and add kernfs_lockdep()"
+kernfs-sysfs c7e69a08207 Revert "kernfs: replace kernfs_node->u.completion with kernfs_root->deactivate_waitq"
+kernfs-sysfs d2137ce0059 Revert "kernfs: fix get_active failure handling in kernfs_seq_*()"
+kernfs-sysfs e0f8567de35 kernfs: fix get_active failure handling in kernfs_seq_*()
+kernfs-sysfs e63374678ba kernfs: associate a new kernfs_node with its parent on creation
+kernfs-sysfs 599cdfcca5e kernfs: make kernfs_deactivate() honor KERNFS_LOCKDEP flag
+kernfs-sysfs ac3852aabed kernfs: replace kernfs_node->u.completion with kernfs_root->deactivate_waitq
+kernfs-sysfs 077caddd154 kernfs: restructure removal path to fix possible premature return
+kernfs-sysfs eb42872b392 kernfs: invoke kernfs_unmap_bin_file() directly from kernfs_deactivate()
+kernfs-sysfs 3262ef3ed46 kernfs: remove kernfs_addrm_cxt
+kernfs-sysfs 2b7448bcb17 kernfs: remove KERNFS_ACTIVE_REF and add kernfs_lockdep()
+kernfs-sysfs f8d532cf23f kernfs: remove KERNFS_REMOVED
+kernfs-sysfs 108926380b0 kernfs, sysfs, driver-core: implement kernfs_remove_self() and its wrappers
+kernfs-sysfs e80218edec9 kernfs: invoke dir_ops while holding active ref of the target node
+kernfs-sysfs c3f2dedf566 kernfs: rename kernfs_dir_ops to kernfs_syscall_ops
+kernfs-sysfs 043777d3c1e kernfs: implement kernfs_syscall_ops->remount_fs() and ->show_options()
+kernfs-sysfs 0afdbe60755 kernfs: add missing kernfs_active() checks in directory operations
+kernfs-sysfs 0a7afb736b6 kernfs: allow nodes to be created in the deactivated state
+kernfs-sysfs 0a72733b533 kernfs: implement kernfs_ops->atomic_write_len
+kernfs-sysfs f53cdcf3cf3 kernfs: implement kernfs_node_from_dentry(), kernfs_root_from_sb() and kernfs_rename()
+kernfs-sysfs 6a0126bcfab kernfs: implement kernfs_get_parent(), kernfs_name/path() and friends
+kernfs-sysfs 1a6350a067b kernfs: add CONFIG_KERNFS
+misc 44d760f32af kernfs: add struct dentry declaration in kernfs.h
+kernfs-sysfs 55af7161c7d vfs: Remove unnecessary calls of check_submounts_and_drop
+misc 0361f26b22b mdss: Fix sysfs usage
+other-arch-tools-samples f83ccb32f02 switch dcache_readdir() users to ->iterate()
+cgroup 1bf5a416eb2 Revert "REVERTME: fixup blkcg"
+cgroup de2646650f9 cgroup: convert to kernfs
+misc 04776c19468 kernfs: add kernfs_open_file->priv
+cgroup 8ea7d2f83c2 cgroup: warn if "xattr" is specified with "sane_behavior"
+cgroup 630abe8aa4f cgroup: relocate cgroup_rm_cftypes()
+cgroup 3519d07a779 cgroup: remove cftype_set
+cgroup af472492210 cgroup: simplify dynamic cftype addition and removal
+cgroup f2ea6fe4604 cgroup: make cgroup hold onto its kernfs_node
+kernfs-sysfs 63fce3157c0 cgroup: remove cgroup->name
+cgroup f4c4120b493 cgroup: rename cgroupfs_root->number_of_cgroups to ->nr_cgrps and make it atomic_t
+cgroup d3903433437 cgroup: remove cgroupfs_root->refcnt
+cgroup 4565e904629 Revert "cgroup: use an ordered workqueue for cgroup destruction"
+cgroup ec140112f82 cgroup: disallow xattr, release_agent and name if sane_behavior
+cgroup 96f3c4dc258 cgroup: drop CGRP_ROOT_SUBSYS_BOUND
+cgroup cd5b4b8b04b cgroup: enable task_cg_lists on the first cgroup mount
+cgroup 6bec8955aa2 cgroup: relocate cgroup_enable_task_cg_lists()
+cgroup 5a78823a2ca cgroup: implement cgroup_has_tasks() and unexport cgroup_task_count()
+cgroup 462c6f78f52 cgroup: reimplement cgroup_transfer_tasks() without using css_scan_tasks()
+cgroup b8d211a2256 cgroup: make css_set_lock a rwsem and rename it to css_set_rwsem
+cgroup c0185cf8d4d cgroup: remove css_scan_tasks()
+cgroup a0f054ac944 cgroup: separate out put_css_set_locked() and remove put_css_set_taskexit()
+cgroup 136b000133a cgroup: move css_set_rwsem locking outside of cgroup_task_migrate()
+cgroup 6fd4403b9bc cgroup: drop @skip_css from cgroup_taskset_for_each()
+cgroup 817a2b7a1ff cgroup: remove cgroup_taskset_cur_css() and cgroup_taskset_size()
+cgroup dd7d7abb5c4 cgroup: cosmetic updates to cgroup_attach_task()
+cgroup 3a0f776d4b1 cgroup: unexport functions
+cgroup 3e3a58bf8d5 Revert "Revert "REVERTME: fixup blkcg""
+misc d121164df99 console: include slab.h
+cgroup e84214cb442 cpuset: use css_task_iter_start/next/end() instead of css_scan_tasks()
+misc 5b3f6b708f3 vmpressure: include slab.h
+cgroup cf77e0f0752 cpuset: don't use cgroup_taskset_cur_css()
+cgroup 8395de90778 cgroup: fix coccinelle warnings
+cgroup 3bf13ed6d56 cgroup: fix locking in cgroupstats_build()
+cgroup bb9132c51c0 cgroup: fix memory leak in cgroup_mount()
+cgroup e5ebe48381a cgroup: deal with dummp_top in cgroup_name() and cgroup_path()
+cgroup aff1a6ec26c cgroup: add a validation check to cgroup_add_cftyps()
+cgroup 910d4ccbec1 cgroup: update cgroup_enable_task_cg_lists() to grab siglock
+cgroup 0a1dec009e8 cgroup: add css_set->mg_tasks
+cgroup fe5491c9e5d cgroup: use css_set->mg_tasks to track target tasks during migration
+cgroup fc8287beb05 cgroup: separate out cset_group_from_root() from task_cgroup_from_root()
+cgroup 16e4d682039 cgroup: split process / task migration into four steps
+cgroup 9c9dae65234 cgroup: update how a newly forked task gets associated with css_set
+cgroup 6960bd644cf cgroup: drop task_lock() protection around task->cgroups
+cgroup 593f8565953 cgroup: update cgroup_transfer_tasks() to either succeed or fail
+cgroup 953941765e5 cgroup: fix a failure path in create_css()
+cgroup 53e0a9d201a cgroup: relocate setting of CGRP_DEAD
+cgroup a473a92b962 cgroup: reorganize cgroup bootstrapping
+cgroup b104350ccba cgroup: use cgroup_setup_root() to initialize cgroup_dummy_root
+cgroup 9bf67d3a272 cgroup: remove NULL checks from [pr_cont_]cgroup_{name|path}()
+cgroup a8c55d8bdd8 cgroup: treat cgroup_dummy_root as an equivalent hierarchy during rebinding
+cgroup ef83560d602 cgroup: move ->subsys_mask from cgroupfs_root to cgroup
+cgroup eed261780b3 cgroup: rename cgroup_dummy_root and related names
+cgroup adca90d60e6 cgroup: drop const from @buffer of cftype->write_string()
+cgroup d3eb69d0d57 cgroup: make cgrp_dfl_root mountable
+cgroup eadd2e5651d cgroup: implement CFTYPE_ONLY_ON_DFL
+cgroup 22de6aa2c9c cgroup: fix cgroup_taskset walking order
+cgroup 21358cc371c cgroup: break kernfs active_ref protection in cgroup directory operations
+cgroup ca7f44d438e cgroup: Use RCU_INIT_POINTER(x, NULL) in cgroup.c
+cgroup a9417322064 cgroup: fix spurious lockdep warning in cgroup_exit()
+cgroup b6d4b9351a9 cgroup: remove useless argument from cgroup_exit()
+kernfs-sysfs 941e3521f2d kernfs: fix hash calculation in kernfs_rename_ns()
+kernfs-sysfs db2c35a8592 kernfs: fix kernfs_node_from_dentry()
+kernfs-sysfs 3a7b6592911 sysfs: fix namespace refcnt leak
+kernfs-sysfs fec2c9dd2ef kernfs: fix off by one error.
+kernfs-sysfs dcb63fe27cb kernfs: cache atomic_write_len in kernfs_open_file
+kernfs-sysfs 100f2dea4e7 kernfs: protect lazy kernfs_iattrs allocation with mutex
+kernfs-sysfs af708f36640 kernfs: implement kernfs_root->supers list
+kernfs-sysfs 351c32c87a5 kernfs: make kernfs_notify() trigger inotify events too
+kernfs-sysfs 88406773bbc kernfs: fix a subdir count leak
+kernfs-sysfs 5daf57c26be kernfs: add back missing error check in kernfs_fop_mmap()
+kernfs-sysfs 51b742825ee kernfs, sysfs, cgroup: restrict extra perm check on open to sysfs
+cgroup df18b33fc50 cgroup: fix top cgroup refcnt leak
+kernfs-sysfs 5189fd5f427 kernfs: move the last knowledge of sysfs out from kernfs
+cgroup 4215636ca78 cgroup: newly created dirs and files should be owned by the creator
+cgroup 5a0657773a7 cgroup: fix the retry path of cgroup_mount()
+security a782b64add1 device_cgroup: rework device access check and exception checking
+cgroup 48050fd2b64 cgroup: cgroup_apply_cftypes() shouldn't skip the default hierarhcy
+cgroup 4644ed68ffc cgroup: update cgroup->subsys_mask to ->child_subsys_mask and restore cgroup_root->subsys_mask
+cgroup fd16b41aa9c cgroup: introduce effective cgroup_subsys_state
+cgroup f66cf579198 cgroup: implement cgroup->e_csets[]
+cgroup 594a4a82c2f cgroup: make css_next_child() skip missing csses
+cgroup 9b9c9cb4c4f cgroup: reorganize css_task_iter
+cgroup 36e99c10f4a cgroup: teach css_task_iter about effective csses
+cgroup 5b2ab03553d cgroup: cgroup->subsys[] should be cleared after the css is offlined
+cgroup a99a09ed2ea cgroup: allow cgroup creation and suppress automatic css creation in the unified hierarchy
+cgroup 1cd9bdaae2d cgroup: add css_set->dfl_cgrp
+cgroup 05a288d73de cgroup: update subsystem rebind restrictions
+cgroup 18b893f4606 cgroup: prepare migration path for unified hierarchy
+cgroup 3176c7c4bec cgroup: implement dynamic subtree controller enable/disable on the default hierarchy
+cgroup 72d7db54fe9 cgroup: implement cgroup.populated for the default hierarchy
+cgroup cea154f967c cgroup: add documentation about unified hierarchy
+cgroup 149c4630eee cgroup: clean up obsolete comment for parse_cgroupfs_options()
+cgroup 483972e1b7b cgroup: remove orphaned cgroup_pidlist_seq_operations
+cgroup a426b1c830d cgroup: replace pr_warning with preferred pr_warn
+cgroup f2bd060b07e cgroup: Use more current logging style
+cgroup e671eaeb871 cgroup: make flags and subsys_masks unsigned int
+cgroup 1e8e8068069 cgroup, memcg: allocate cgroup ID from 1
+cgroup 572279744da cgroup: protect cgroup_root->cgroup_idr with a spinlock
+cgroup 644f27ad2c1 cgroup: use RCU free in create_css() failure path
+cgroup 767c02a0b05 cgroup: update init_css() into init_and_link_css()
+cgroup cdccbbf984b cgroup, memcg: implement css->id and convert css_from_id() to use it
+security b16d37c0435 device_cgroup: fix the comment format for recently added functions
+security dfd8a668444 device_cgroup: check if exception removal is allowed
+cgroup c7c3f22cf73 cgroup: remove unused CGRP_SANE_BEHAVIOR
+cgroup ebe6693b9b4 cgroup: introduce task_css_is_root()
+cgroup acf9af7dbbe cgroup_freezer: document freezer_fork() subtleties
+cgroup 6cd79738a6f cgroup_freezer: replace freezer->lock with freezer_mutex
+cgroup 2cfee25d435 cgroup: fix rcu_read_lock() leak in update_if_frozen()
+cgroup 63aa3679c1e cgroup: fix offlining child waiting in cgroup_subtree_control_write()
+cgroup b4dfc118ebe cgroup: cgroup_idr_lock should be bh
+cgroup 637e981ac76 cgroup: css_release() shouldn't clear cgroup->subsys[]
+cgroup cdc9fd9734f cgroup: update and fix parsing of "cgroup.subtree_control"
+cgroup 79dd68e0b90 cgroup: use restart_syscall() for retries after offline waits in cgroup_subtree_control_write()
+cgroup a1544ba9f7b cgroup: use release_agent_path_lock in cgroup_release_agent_show()
+cgroup 0a06c2894e7 cgroup: rename css_tryget*() to css_tryget_online*()
+cgroup 579cd973f6a cgroup: implement cftype->write()
+cgroup d2c5c4d88df cgroup: replace cftype->write_string() with cftype->write()
+cgroup 9e818cff59d cgroup: replace cftype->trigger() with cftype->write()
+cgroup 8ab4ca2aabc cgroup: convert "tasks" and "cgroup.procs" handle to use cftype->write()
+cgroup 5e5a9ba2b8c cgroup: remove cgroup->control_kn
+cgroup 23566a9f55a cgroup: reorganize cgroup_create()
+cgroup 37ed613d891 cgroup: collapse cgroup_create() into croup_mkdir()
+cgroup cf16e554aa0 cgroup: grab cgroup_mutex earlier in cgroup_subtree_control_write()
+cgroup 712bae31a1d cgroup: move cgroup->kn->priv clearing to cgroup_rmdir()
+cgroup e5fa01b60d7 cgroup: factor out cgroup_kn_lock_live() and cgroup_kn_unlock()
+cgroup 2fed111d8ea cgroup: use cgroup_kn_lock_live() in other cgroup kernfs methods
+cgroup 73d39cf2018 cgroup: nest kernfs active protection under cgroup_mutex
+cgroup c26d6cd1efc cgroup: remove cgroup_tree_mutex
+cgroup cf95c7b6e01 cgroup: use restart_syscall() for mount retries
+cgroup bb5a39621f6 cgroup: rename cgroup->dummy_css to ->self and move it to the top
+cgroup ef07190fa15 cgroup: separate out cgroup_has_live_children() from cgroup_destroy_locked()
+cgroup dd4e79fa7a5 cgroup: move check_for_release(parent) call to the end of cgroup_destroy_locked()
+cgroup 9782c130799 cgroup: move cgroup->sibling unlinking to cgroup_put()
+cgroup 5729dfbee24 cgroup: remove cgroup_destory_css_killed()
+cgroup f2cce52dc2a cgroup: bounce css release through css->destroy_work
+cgroup 0f4adc1cda1 cgroup: enable refcnting for root csses
+cgroup aff10aefa54 cgroup: use cgroup->self.refcnt for cgroup refcnting
+cgroup 003c5b124ce cgroup: skip refcnting on normal root csses and cgrp_dfl_root self css
+cgroup 84e1072486a cgroup: remove css_parent()
+security 9c1e371e130 device_cgroup: remove direct access to cgroup->children
+cgroup 20479ceef4e cgroup: remove cgroup->parent
+cgroup f867486446f cgroup: move cgroup->sibling and ->children into cgroup_subsys_state
+cgroup 0248cc4adb8 cgroup: link all cgroup_subsys_states in their sibling lists
+cgroup b899899c3f1 cgroup: move cgroup->serial_nr into cgroup_subsys_state
+cgroup a5c2489506a cgroup: introduce CSS_RELEASED and reduce css iteration fallback window
+cgroup 231f7b0d1ec cgroup: iterate cgroup_subsys_states directly
+cgroup e43e4bb2a58 cgroup: use CSS_ONLINE instead of CGRP_DEAD
+cgroup 943e3aed4d7 cgroup: convert cgroup_has_live_children() into css_has_online_children()
+security 0c968c0b12d device_cgroup: use css_has_online_children() instead of has_children()
+cgroup e9c6bd63186 cgroup: implement css_tryget()
+misc 07f3c1d45ae cgroup: clean up MAINTAINERS entries
+cgroup 0f0dde18747 cgroup: disallow debug controller on the default hierarchy
+cgroup 640acd1d914 cgroup: don't destroy the default root
+cgroup 5c10a3cc663 cgroup: disallow disabled controllers on the default hierarchy
+cgroup d4bbd9c5449 cgroup: fix broken css_has_online_children()
+cgroup 8131b77ad4a cgroup: fix mount failure in a corner case
+cgroup 0c2b071087e cgroup: fix a race between cgroup_mount() and cgroup_kill_sb()
+cgroup 22b3cf9e79d cpuset: break kernfs active protection in cpuset_write_resmask()
+cgroup 79627391f7f cgroup: reorganize cgroup_subtree_control_write()
+cgroup 956c5768504 cgroup: introduce cgroup->subtree_control
+cgroup ae37941ad46 cgroup: make interface files visible iff enabled on cgroup->subtree_control
+cgroup 2f2a7ee12db cgroup: implement cgroup_subsys->css_reset()
+cgroup da59b492bbf cgroup: implement cgroup_subsys->depends_on
+cgroup dfb33bfc9f6 cgroup: remove CGRP_ROOT_OPTION_MASK
+cgroup 3d1b45434bf cgroup: make interface file "cgroup.sane_behavior" legacy-only
+cgroup bd846e903f0 cgroup: remove sane_behavior support on non-default hierarchies
+cgroup cb7237eacd2 cgroup: clean up sane_behavior handling
+cgroup c0f3f95e792 cgroup: split cgroup_base_files[] into cgroup_{dfl|legacy}_base_files[]
+cgroup 4874df2aec4 cgroup: rename cgroup_subsys->base_cftypes to ->legacy_cftypes
+cgroup 1da503def4e cgroup: replace cgroup_add_cftypes() with cgroup_add_legacy_cftypes()
+cgroup 818e0903cf2 cgroup: distinguish the default and legacy hierarchies when handling cftypes
+cgroup 90f20b8e847 cgroup: make CFTYPE_ONLY_ON_DFL and CFTYPE_NO_ internal to cgroup core
+cgroup 50774bc95fa cgroup: initialize cgrp_dfl_root_inhibit_ss_mask from !->dfl_files test
+misc 0eb83b9b68a page-cgroup: trivial cleanup
+misc 40791184222 page-cgroup: get rid of NR_PCG_FLAGS
+cgroup e22ef3439a0 cgroup: reject cgroup names with '
+'
+cgroup ef71b0b8fc0 cgroup: Display legacy cgroup files on default hierarchy
+cgroup b245ca2157e cgroup: fix a typo in comment.
+cgroup 5fff8c8d7b8 cgroup: delay the clearing of cgrp->kn->priv
+cgroup 8036aa10e2a cgroup: check cgroup liveliness before unbreaking kernfs
+cgroup 1cd9c073b74 cgroup: remove some useless forward declarations
+cgroup 22df48977a7 cgroup: remove redundant code in cgroup_rmdir()
+cgroup 7702564c3a1 cgroup: remove bogus comments
+cgroup 688a7bca60d cgroup: fix unbalanced locking
+cgroup 3673b5c5c5b cgroup: use a per-cgroup work for release agent
+cgroup 44f527b804d cgroup: simplify proc_cgroup_show()
+cgroup 106e149fe54 cgroup: remove redundant check in cgroup_ino()
+misc 4cb4e70d70b perf/cgroup: Remove perf_put_cgroup()
+cgroup b5b6b99f932 cgroup: remove CGRP_RELEASABLE flag
+cgroup ce5e12e65d3 cgroup: fix missing unlock in cgroup_release_agent()
+cgroup 7a79cb462e4 cgroup: remove redundant variable in cgroup_mount()
+cgroup 9d3f5f79f26 Revert "cgroup: remove redundant variable in cgroup_mount()"
+misc 4a7f3dbd385 lib: remove prio_heap
+cgroup 3b3810079ca cgroup: separate out cgroup_calc_child_subsys_mask() from cgroup_refresh_child_subsys_mask()
+cgroup 7575f94eb23 cgroup: restructure child_subsys_mask handling in cgroup_subtree_control_write()
+cgroup 34d5bafe6c9 cgroup: add cgroup_subsys->css_released()
+cgroup 8eedc50e2c5 cgroup: fix the async css offline wait logic in cgroup_subtree_control_write()
+cgroup 5123e615ca1 cgroup: add cgroup_subsys->css_e_css_changed()
+cgroup e7fd12a1d97 cgroup: implement cgroup_get_e_css()
+cgroup deb8adbedbf cgroup: reorder SUBSYS(blkio) in cgroup_subsys.h
+kernfs-sysfs 0a345d7e05d kernfs: introduce kernfs_pin_sb()
+kernfs-sysfs 87fd5b8afb0 kernfs: kernfs_notify() must be useable from non-sleepable contexts
+kernfs-sysfs 92185433908 kernfs: kernel-doc warning fix
+kernfs-sysfs 4f476da9592 sysfs/kernfs: allow attributes to request write buffer be pre-allocated.
+kernfs-sysfs d13dffce71d sysfs/kernfs: make read requests on pre-alloc files use the buffer.
+kernfs-sysfs 5747cc45792 switch d_materialise_unique() users to d_splice_alias()
+kernfs-sysfs f98018480dd vm_area_operations: kill ->migrate()
+misc 281dd0e5c93 percpu-refcount: rename percpu_ref_tryget() to percpu_ref_tryget_live()
+misc bed452dbf83 percpu-refcount: implement percpu_ref_tryget()
+misc 8795f16f58c percpu-refcount: Add a WARN() for ref going negative
+misc 6a7b054ba54 percpu-refcount: fix usage of this_cpu_ops
+misc f4a37339149 percpu-refcount: one bit is enough for REF_STATUS
+misc f7f266d7cf7 percpu-refcount: add helpers for ->percpu_count accesses
+misc b73425518b4 percpu-refcount: use unsigned long for pcpu_count pointer
+cgroup 4d89b1b0730 percpu-refcount: require percpu_ref to be exited explicitly
+misc eae0a6335db percpu-refcount: implement percpu_ref_reinit() and percpu_ref_is_zero()
+cgroup 7296d01cac5 percpu-refcount: add @gfp to percpu_ref_init()
+misc a8edb1d9894 percpu-refcount: improve WARN messages
+misc 9b55511e0d9 percpu-refcount: make percpu_ref based on longs instead of ints
+cgroup 1fc23bc4190 memcg: remove tasks/children test from mem_cgroup_force_empty()
+cgroup 0702c07ed9a A couple small memcontrol fixes
+misc f83e618576f A few missed changes to sysfs.h from the cherry-pick of 2b75869bba676
+cgroup ccff26e8cfa Revert "Revert "Revert "REVERTME: fixup blkcg"""
+misc f84d5fa460d percpu_ref: relocate percpu_ref_reinit()
+misc d2a3ebf1ed8 percpu_ref: minor code and comment updates
+misc 366a772174a percpu_ref: replace pcpu_ prefix with percpu_
+misc 5d0901f54d4 percpu_ref: rename things to prepare for decoupling percpu/atomic mode switch
+misc 9d0da55d76d percpu_ref: add PCPU_REF_DEAD
+misc c3c13c04970 percpu_ref: decouple switching to atomic mode and killing
+misc f095c90f892 percpu_ref: decouple switching to percpu mode and reinit
+cgroup a1ced167904 percpu_ref: add PERCPU_REF_INIT_* flags
+misc 742b6bc8647 percpu_ref: make INIT_ATOMIC and switch_to_atomic() sticky
+misc b0a6e4fe904 perpcu: fold pcpu_split_block() into the only caller
+misc 82663fde631 percpu: store offsets instead of lengths in ->map[]
+misc 63ea5b81178 percpu: speed alloc_pcpu_area() up
+misc 10b43b2fd25 percpu: allocation size should be even
+misc ca77c8a3fd0 percpu: renew the max_contig if we merge the head and previous block
+misc ca7583551f9 percpu: Use ALIGN macro instead of hand coding alignment calculation
+misc dc9ea70c45e percpu: free percpu allocation info for uniprocessor system
+misc aae569ab9d4 percpu: remove the usage of separate populated bitmap in percpu-vm
+misc f29b8a78480 percpu: remove @may_alloc from pcpu_get_pages()
+misc 43d608ebee5 percpu: move common parts out of pcpu_[de]populate_chunk()
+misc 47dc604a3e3 percpu: move region iterations out of pcpu_[de]populate_chunk()
+misc f28897a792f percpu: make percpu-km set chunk->populated bitmap properly
+misc 8c83b1c31f0 percpu: restructure locking
+misc fe917693fdf percpu: make pcpu_alloc_area() capable of allocating only from populated areas
+misc 1ebfaf2d3ae percpu: indent the population block in pcpu_alloc()
+misc d8ab8dca5b7 percpu: implement [__]alloc_percpu_gfp()
+misc e8e40aa08c7 percpu: make sure chunk->map array has available space
+misc 0144875007c percpu: implmeent pcpu_nr_empty_pop_pages and chunk->nr_populated
+misc 4d38080b9f3 percpu: rename pcpu_reclaim_work to pcpu_balance_work
+misc 7ad5380bb7d percpu: implement asynchronous chunk population
+misc 08da9580b2a percpu: fix locking regression in the failure path of pcpu_alloc()
+misc 1612fe120ec UPSTREAM: include/linux/mm.h: add PAGE_ALIGNED() helper
+arch-arm 8ecbcbeaf7a a6010: update defconfig (scripted)
+cgroup ea10978cc21 cgroup: add dummy css_put() for !CONFIG_CGROUPS
+cgroup 108a85703fb cgroup: prevent mount hang due to memory controller lifetime
+cgroup 449cdab9929 cgroup: release css->id after css_free
+cgroup 9859419e65b cgroup: call cgroup_subsys->bind on cgroup subsys initialization
+cgroup 27d4242ab46 cgroup: Use kvfree in pidlist_free()
+cgroup 2f32fdbed78 cgroup: remove use of seq_printf return value
+cgroup deab361d506 cgroup: fix some comment typos
+other-arch-tools-samples fee22ec8be3 perf cgroup: Use atomic.h for refcounting
+cgroup 941cd7920a2 cgroup: separate out include/linux/cgroup-defs.h
+cgroup 23e983af472 cgroup: reorganize include/linux/cgroup.h
+cgroup 8c0042b3902 cgroup: switch to unsigned long for bitmasks
+cgroup c77ea753e34 sched, cgroup: reorganize threadgroup locking
+cgroup 0e8b7448a8b sched, cgroup: replace signal_struct->group_rwsem with a global percpu_rwsem
+cgroup 7328bed3480 cgroup: simplify threadgroup locking
+cgroup 65ee7c921e1 cgroup: add seq_file forward declaration for struct cftype
+cgroup 232eb259cac cgroup: use bitmask to filter for_each_subsys
+cgroup e84f50bdaa3 cgroup: replace explicit ss_mask checking with for_each_subsys_which
+cgroup 97504163644 cgroup: fix uninitialised iterator in for_each_subsys_which
+cgroup 770cefee0d7 cgroup: separate out cgroup_procs_write_permission() from __cgroup_procs_write()
+cgroup 383519b9318 cgroup: require write perm on common ancestor when moving processes on the default hierarchy
+cgroup 493ef5a89e4 cgroup: add delegation section to unified hierarchy documentation
+misc bf7f73499ae sched: Fix race between task_group and sched_task_group
+kernfs-sysfs f152716e2b0 kernfs: make kernfs_get_inode() public
+cgroup fbe6d675c48 cgroup: allow a cgroup subsystem to reject a fork
+misc c031ff8012e REVERTME_OR_FIX: bad_fork_put_pidfd
+cgroup e65c3ad5354 cgroup: implement the PIDs subsystem
+cgroup 8347592270d cgroup: add documentation for the PIDs controller
+cgroup 1e6f2595e82 cgroup: fix idr_preload usage
+cgroup be84ec485fa cgroup: define controller file conventions
+cgroup 68b655852f6 cgroup: export cgrp_dfl_root
+cgroup 749a8a3154d cgroup: make cftype->private a unsigned long
+cgroup 410b544ba06 cgroup: don't print subsystems for the default hierarchy
+cgroup 1a1f6b145bd cgroup: introduce cgroup_subsys->legacy_name
+cgroup 66c5997cd99 cgroup: pids: fix invalid get/put usage
+cgroup ca7de4cbb97 cgroup: fix seq_show_option merge with legacy_name
+misc d6671bbb45a sched/core: Delete PF_EXITING checks from cpu_cgroup_exit() callback
+misc 401dfbd55ef perf/core: Delete PF_EXITING checks from perf_cgroup_exit() callback
+cgroup 731ce970005 Revert "cgroup: simplify threadgroup locking"
+cgroup 91c7cce2f7b Revert "sched, cgroup: replace signal_struct->group_rwsem with a global percpu_rwsem"
+cgroup 6581a0b9e2b sched, cgroup: replace signal_struct->group_rwsem with a global percpu_rwsem
+cgroup ebb4c7f1d30 cgroup: simplify threadgroup locking
+cgroup 4488894ea13 cgroup: implement static_key based cgroup_subsys_enabled() and cgroup_subsys_on_dfl()
+misc 8c14f52afe2 static_key: WARN on usage before jump_label_init was called
+misc 46ab824353a jump_label: use defined macros instead of hard-coding for better readability
+misc 52827318f1c include/linux/jump_label.h: expose the reference count
+misc 7564304ff12 jump_label: Fix small typos in the documentation
+misc d8b465807c3 jump_label: Allow jump labels to be used in assembly
+arch-arm 85c468dbb33 jump_label: Rename JUMP_LABEL_{EN,DIS}ABLE to JUMP_LABEL_{JMP,NOP}
+misc 4834a8058b7 jump_label, locking/static_keys: Rename JUMP_LABEL_TYPE_* and related helpers to the static_key* pattern
+misc 9c34fe58d0d locking/static_keys: Add static_key_{en,dis}able() helpers
+misc 107c0a5ff76 module, jump_label: Fix module locking
+misc 55bfc3ab4b5 jump_label: Add jump_entry_key() helper
+misc ae8bcaba109 locking/static_keys: Rework update logic
+arch-arm 4112cf06991 locking/static_keys: Add a new static_key interface
+misc 77d54ffecaa jump_label: make static_key_enabled() work on static_key_true/false types too
+arch-arm 21d8048e754 ARM: smp_on_up: move inline asm ALT_SMP patching macro out of spinlock.h
+misc 4438b89c72c module: add within_module() function
+cgroup 47a102ee942 cgroup: replace "cgroup.populated" with "cgroup.events"
+cgroup 4d1cc3c932f cgroup: replace cftype->mode with CFTYPE_WORLD_WRITABLE
+cgroup dfc5fbb88a1 cgroup: relocate cgroup_populate_dir()
+cgroup 407989ed9bf cgroup: make cgroup_addrm_files() clean up after itself on failures
+cgroup d298477838c cgroup: cosmetic updates to rebind_subsystems()
+cgroup 5a0a77aff2e cgroup: restructure file creation / removal handling
+cgroup 9cea3ebcf0e cgroup: generalize obtaining the handles of and notifying cgroup files
+cgroup 8250bea9aeb cgroup: reorder cgroup_migrate()'s parameters
+cgroup 949ad4c4b40 cgroup: separate out taskset operations from cgroup_migrate()
+cgroup 05f99675b21 cgroup: make cgroup_update_dfl_csses() migrate all target processes atomically
+cgroup 65b603b0389 cgroup: remove an unused parameter from cgroup_task_migrate()
+cgroup bde7a1b3c73 cgroup: make cgroup->nr_populated count the number of populated css_sets
+cgroup c81c3ec9d1a cgroup: replace cgroup_has_tasks() with cgroup_is_populated()
+cgroup c9e8fceb364 cgroup: move check_for_release() invocation
+cgroup 8f4f5f22ee7 cgroup: relocate cgroup_[try]get/put()
+cgroup 27ab060733d cgroup: make css_sets pin the associated cgroups
+cgroup bb1becbbbd3 cgroup: make cgroup_destroy_locked() test cgroup_is_populated()
+cgroup 8b513e0b073 cgroup: keep css_set and task lists in chronological order
+cgroup 23e9fae28dd cgroup: factor out css_set_move_task()
+cgroup da027c707af cgroup: reorganize css_task_iter functions
+cgroup 48c23016d1a cgroup: don't hold css_set_rwsem across css task iteration
+cgroup 43738d77036 cgroup: make css_set_rwsem a spinlock and rename it to css_set_lock
+cgroup 8ef820b3b39 cgroup: keep zombies associated with their original cgroups
+cgroup 932fec6431a cgroup: add cgroup_subsys->free() method and use it to fix pids controller
+cgroup 9fa5480b52c cgroup: drop cgroup__DEVEL__legacy_files_on_dfl
+cgroup d76a3dd81b4 cgroup: fix race condition around termination check in css_task_iter_next()
+cgroup bfe78f70158 cgroup: fix cftype->file_offset handling
+cgroup cee1ba5806c cgroup: make css_set pin its css's to avoid use-afer-free
+cgroup f820efb84d7 cgroup: pids: fix race between cgroup_post_fork() and cgroup_migrate()
+cgroup 4b276f9b1e9 cgroup: pids: kill pids_fork(), simplify pids_can_fork() and pids_cancel_fork()
+cgroup 1ef817303d4 cpuset: migrate memory only for threadgroup leaders
+cgroup 388de610429 cgroup, memcg, cpuset: implement cgroup_taskset_for_each_leader()
+cgroup f6a8373f5b8 cgroup: fix handling of multi-destination migration from subtree_control enabling
+cgroup 508be2a36db cgroup: refactor allow_attach function into common code
+cgroup 03b0c255456 cgroup: Add generic cgroup subsystem permission checks
+cgroup b475036d217 cgroup: Fix issues in allow_attach callback
+cgroup 2976bc56d6a cgroup: fix cgroup_taskset_for_each call in allow_attach() for 4.1
+cgroup 4a8c1d6d626 cgroup: refactor allow_attach handler for 4.4
+cgroup de053789f1c cgroup: make sure a parent css isn't offlined before its children
+cgroup eb9d7e1c643 cgroup: fix uninitialized usage of a variable
+cgroup 3c482299e8c cgroup: ignore css_sets associated with dead cgroups during migration
+misc ada0ca73468 sched/cgroup: Fix/cleanup cgroup teardown/init
+cgroup 75042d5181b cgroup: make sure a parent css isn't freed before its children
+cgroup d1d51bb7c1e CHROMIUM: remove Android's cgroup generic permissions checks
+cgroup cf48121f8f8 CHROMIUM: cgroups: relax permissions on moving tasks between cgroups
+cgroup 65a8588f54b cgroup: Disable IRQs while holding css_set_lock
+cgroup 2fe93c8fbda cgroup: prefer %pK to %p
+cgroup 57462ca45cf cgroup: replace __DEVEL__sane_behavior with cgroup2 fs type
+cgroup a3daa2baa94 cgroup: Add generic cgroup subsystem permission checks
+cgroup 8a65fa440ce Fix generic cgroup subsystem permission checks
+cgroup 55b1ce93ce0 cgroup, kthread: close race window where new kthreads can be migrated to non-root cgroups
+cgroup e980a0b0fb8 CHROMIUM: cgroups: relax permissions on moving tasks between cgroups
+cgroup e37d4e48152 BACKPORT: cgroup: add tracepoints for basic operations
+cgroup 9cc7c61ed87 cgroup: Fix deadlock in cpu hotplug path
+cgroup 0e7c9d54dd5 cgroup1: don't allow '
+' in renaming
+cgroup f3100d25a8c cgroup_freezer: simplify propagation of CGROUP_FROZEN clearing in freezer_attach()
+cgroup b63853ff8bd memcontrol: Remove css parameter from mem_cgroup_can_attach Should've been removed in cherry-pick of 1f7dd3e5a6e
+cgroup 79619b3b9dd cpuset: Remove conflict marker and fix initialization of a couple variables
+other-arch-tools-samples b5bcef116f6 filter: bpf_dbg: add minimal bpf debugger
+other-arch-tools-samples de1e2dd3188 filter: bpf_asm: add minimal bpf asm tool
+misc 5efb046b5e8 filter: doc: improve BPF documentation
+net-other 2d2ab7945b3 net: introduce reciprocal_scale helper and convert users
+net-sched 4eb59917c77 reciprocal_divide: update/correction of the algorithm
+arch-arm d7c0d25b976 arm: bpf_jit: can call module_free() from any context
+bpf-core a438e421f3f net: filter: add jited flag to indicate jit compiled filters
+bpf-core fa4ceea5ce0 Remove duplicate rcu
+bpf-core 5e7d0863d5d net: filter: keep original BPF program around
+bpf-core 1acb4163a26 net: filter: move filter accounting to filter core
+net-other c72e033d5bb net: ptp: use sk_unattached_filter_create() for BPF
+net-other abca83551b7 net: ptp: do not reimplement PTP/BPF classifier
+misc 7cd9adae524 net: ppp: use sk_unattached_filter api
+misc b53ba53cb80 net: isdn: use sk_unattached_filter api
+bpf-core 31ac9b0e528 net: filter: rework/optimize internal BPF interpreter's instruction set
+misc 734e28523d4 doc: filter: extend BPF documentation to document new internals
+bpf-core a9cad8c39c0 net: filter: minor: fix kdoc in __sk_run_filter
+bpf-core 74b1189a60c net: filter: be more defensive on div/mod by X==0
+bpf-core 9b746131e9d filter: prevent nla extensions to peek beyond the end of the message
+bpf-core 99e2e73c5a2 net: filter: seccomp: fix wrong decoding of BPF_S_ANC_SECCOMP_LD_W
+bpf-core 41ade6f07e1 filter: added BPF random opcode
+bpf-core c88c05c2ffd net: filter: initialize A and X registers
+bpf-core bd0c1645b36 net: filter: simplify label names from jump-table
+bpf-core a0d20c94fa0 net: filter: make register naming more comprehensible
+bpf-core 48c888e0d07 net: filter: misc/various cleanups
+bpf-core 5f0dfec8d63 net: filter: make BPF conversion more readable
+other-arch-tools-samples 7915a8080c0 net: filter: BPF testsuite
+misc 87d627ff406 net: filter: additional BPF tests
+bpf-core 2334a92f831 net: filter: Fix redefinition warnings on x86-64.
+other-arch-tools-samples e4c875f8787 net: filter: x86: split bpf_jit_compile()
+bpf-core 8e09c9b3cb5 net: filter: x86: internal BPF JIT
+net-other eeba3c07c66 Fix a few things
+misc f5af2305cbf seccomp: JIT compile seccomp filter
+bpf-core f4f6e6850b2 net: filter: cleanup invocation of internal BPF
+bpf-core a99dd51c90a net: filter: remove DL macro
+net-sched 88d21a5f7c3 net: sched: cls_bpf: add BPF-based classifier
+net-sched f3a9bebdc62 net_sched: cls_bpf: use tabs to do indent
+net-other 7b28cef1a8e net: ptp: move PTP classifier in its own file
+net-other e20f3ffd435 net: ptp: mark filter as __initdata
+bpf-core 8c6a13d2e40 net: filter: let unattached filters use sock_fprog_kern
+misc 5eaf1124ce3 net: filter: doc: add section for BPF test suite
+misc 96577b23208 net: filter: improve test case framework
+misc 2bc6fd0f67f net: filter: add test case for jump with holes and ret x variants
+misc 01c848f658d net: filter: add slot overlapping test with fully filled M[]
+misc d2b70b25711 net: filter: add test for loading SKF_AD_OFF limits
+bpf-core dd611953475 net: filter: get rid of BPF_S_* enum
+bpf-core cb58fe2eaf9 net: filter: improve filter block macros
+bpf-core 9787b44cf59 net: filter: fix possible memory leak in __sk_prepare_filter()
+bpf-core 94eb1fb3e2f net: filter: fix SKF_AD_PKTTYPE extension on big-endian
+bpf-core d5dda7b37fb net: filter: cleanup A/X name usage
+bpf-core 250bfba3ef0 net: filter: fix warning on 32-bit arch
+bpf-core 06b02263f28 net: filter: fix upper BPF instruction limit
+bpf-core 5de433e033a trivial: net: filter: Fix typo in comment
+bpf-core d0b009d09b3 trivial: net: filter: Change kerneldoc parameter order
+bpf-core 6b3fa6d044e net: filter: Use kcalloc/kmalloc_array to allocate arrays
+bpf-core 6684fd3e637 net: filter: move load_pointer() into filter.h
+bpf-core 7c8e0f142b0 net: filter: sk_chk_filter() no longer mangles filter
+bpf-core 5a69fa1c73e net: filter: split filter.c into two files
+misc e80f27f5cdb bpf: update MAINTAINERS entry
+misc 146e4470db4 Take seccomp from b5f4df3483
+bpf-core de3cccefbbf net: filter: rename 'struct sock_filter_int' into 'struct bpf_insn'
+misc eeaf8735869 team: fix releasing uninitialized pointer to BPF prog
+bpf-core 4e5111a0c6d net: filter: simplify socket charging
+bpf-core fae812be533 net: filter: rename sk_filter_proglen -> bpf_classic_proglen
+bpf-core bfa1422f440 net: filter: rename sk_chk_filter() -> bpf_check_classic()
+bpf-core 28f245818f3 net: filter: rename sk_convert_filter() -> bpf_convert_filter()
+misc 4bac07bd682 ppp_generic remove sk_chk_filter
+bpf-core eeffdc1404f net: filter: split 'struct sk_filter' into socket and bpf parts
+bpf-core 555cd4cfd7f Some changes to filter
+other-arch-tools-samples d18273b3b88 bpf: x86: add missing 'shift by register' instructions to x64 eBPF JIT
+bpf-core da6dc6dc82e net: bpf: make eBPF interpreter images read-only
+bpf-core 725ee0b3f7b net: filter: add "load 64-bit immediate" eBPF instruction
+bpf-core fe6d42221c0 net: filter: split filter.h and expose eBPF to user space
+bpf-core 6fdf16e14e2 net: bpf: consolidate JIT binary allocator
+arch-arm c5ea4d12340 net: bpf: arm: address randomize and write protect JIT code
+bpf-core 44ae48be5ea net: bpf: be friendly to kmemcheck
+bpf-core c9cf8e16827 net: bpf: only build bpf_jit_binary_{alloc, free}() when jit selected
+other-arch-tools-samples b91495f0a82 sparc: bpf_jit: add SKF_AD_PKTTYPE support to JIT
+misc 22233c15805 net: bpf: fix compiler warnings in test_bpf
+arch-arm 06c3bfe0501 net: bpf: arm: make hole-faulting more robust
+bpf-core d2797730995 bpf: introduce BPF syscall and maps
+bpf-core 36c5c430d3c bpf: add lookup/update/delete/iterate methods to BPF maps
+bpf-core fb581f5dfa0 bpf: expand BPF syscall with program load/unload
+bpf-core c2ec5c0a201 bpf: handle pseudo BPF_CALL insn
+bpf-core 3c704d54a87 bpf: verifier (add docs)
+arch-arm 1bb87af3cb7 ARM: enable bpf syscall
+bpf-core a1e0f79d117 REVERTME: bpf/seccomp
+bpf-core 38852c69ad1 bpf: verifier (add ability to receive verification log)
+bpf-core 7e2be63643c bpf: handle pseudo BPF_LD_IMM64 insn
+bpf-core 81682336060 bpf: verifier (add branch/goto checks)
+bpf-core 67532383798 bpf: verifier (add verifier core)
+bpf-core 9f62eb6bf43 bpf: mini eBPF library, test stubs and verifier testsuite
+bpf-core df262e7cad1 bpf: add search pruning optimization to verifier
+other-arch-tools-samples 7915558f5dc bpf: add tests to verifier testsuite
+net-other dabbd46d022 net: bpf: fix bpf syscall dependence on anon_inodes
+misc 8a543a77271 Documentation: replace __sk_run_filter with __bpf_prog_run
+bpf-core 0693d0085d9 net: filter: fix the comments
+bpf-core 0b865bc5012 net: filter: move common defines into bpf_common.h
+bpf-core 93ad990a3c6 bpf: fix bug in eBPF verifier
+bpf-core 5bf77b1105f bpf: split eBPF out of NET
+bpf-core 6062227c728 net: filter: constify detection of pkt_type_offset
+bpf-core 20a57d7690b net: bpf: correctly handle errors in sk_attach_filter()
+bpf-core 9a0d75b453f bpf: reduce verifier memory consumption
+other-arch-tools-samples d3872e195fc samples: bpf: add a verifier test and summary line
+misc 36cc06f24e4 test: bpf: add a testcase reduced from nmap
+bpf-core 1b1456b9f10 bpf: add 'flags' attribute to BPF_MAP_UPDATE_ELEM command
+bpf-core 794e26f9c29 bpf: add hashtable type of eBPF maps
+bpf-core 39acb1d6a89 bpf: add array type of eBPF maps
+bpf-core 8034a364da4 bpf: fix BPF_MAP_LOOKUP_ELEM command return code
+other-arch-tools-samples 4b099ce8d5b bpf: add a testsuite for eBPF maps
+bpf-core 767362aff2f bpf: allow eBPF programs to use maps
+bpf-core dbe2a0ee21d bpf: remove test map scaffolding and user proper types
+bpf-core 56ca115f38b bpf: fix arraymap NULL deref and missing overflow and zero size checks
+bpf-core 60fdb85298b bpf: verifier: add checks for BPF_ABS | BPF_IND instructions
+bpf-core 55a92a9dfc6 net: sock: allow eBPF programs to be attached to sockets
+other-arch-tools-samples cc3777e1f84 samples: bpf: example of stateful socket filtering
+other-arch-tools-samples fefb0d611ee samples: bpf: elf_bpf file loader
+other-arch-tools-samples 5ea66a623cf samples: bpf: trivial eBPF program in C
+other-arch-tools-samples f6ca77e295f samples: bpf: large eBPF program in C
+misc 90bb7644ef8 test: bpf: expand DIV_KX to DIV_MOD_KX
+bpf-core 2df45ab018f net: sock: fix access via invalid file descriptor
+net-sched 59252af1e18 net: cls_bpf: fix auto generation of per list handles
+net-sched 29a8dffcb93 net_sched: Fail if missing mandatory action operation methods
+net-sched 9d39bb3eaac net_sched: Default action lookup method for actions
+net-sched 498c5b27d3c net_sched: Provide default walker function for actions
+net-sched 61b3a0c4d47 net_sched: remove unnecessary parentheses while return
+net-sched e8eacab5ea5 net_sched: remove get_stats from tc_action_ops
+net-sched 41c4fbbe388 net_sched: act: use standard struct list_head
+net-sched 2a7e9bdac01 net_sched: init struct tcf_hashinfo at register time
+net-sched 45f8f15c75c net_sched: convert tcf_hashinfo to hlist and use spinlock
+net-sched bd19d8c30c2 net_sched: convert tc_action_ops to use struct list_head
+net-sched 50414c62169 net_sched: fix regression in tc_action_ops
+net-sched ff7f24bdfbc sched action: make local function static
+net-sched a601403ac05 net_sched: Remove unnecessary checks for act->ops
+net-sched edd1146ab3e net_sched: act: action flushing missaccounting
+net-sched d59cecb0e19 net_sched: act: move idx_gen into struct tcf_hashinfo
+net-sched e8f55bb2cda net_sched: act: clean up notification functions
+net-sched 97d6313ce9c net_sched: act: remove struct tcf_act_hdr
+net-sched 4d3410e5a3b net_sched: act: fetch hinfo from a->ops->hinfo
+net-sched ee182747524 net_sched: act: export tcf_hash_search() instead of tcf_hash_lookup()
+net-sched d43244438cf net_sched: act: hide struct tcf_common from API
+net-sched a26bf93a9aa net_sched: act: refactor cleanup ops
+net-sched f3dbf947eb3 net_sched: act: move tcf_hashinfo_init() into tcf_register_action()
+net-sched 6bdea7b5edc net_sched: act: refuse to remove bound action outside
+net-sched 43704ee2cf8 net_sched: act: clean up tca_action_flush()
+net-sched 1bdacd23229 tc: add BPF based action
+net-sched b70378c9b69 net: act_bpf: fix size mismatch on filter preparation
+bpf-core bf160b56e7e bpf: rcu lock must not be held when calling copy_to_user()
+other-arch-tools-samples b2bedbc6976 samples: bpf: relax test_maps check
+bpf-core f2c3a0ebd76 ebpf: remove kernel test stubs
+bpf-core f867285b5a2 ebpf: constify various function pointer structs
+bpf-core e2cb593043f ebpf: export BPF_PSEUDO_MAP_FD to uapi
+bpf-core c472398fff4 ebpf: make internal bpf API independent of CONFIG_BPF_SYSCALL ifdefs
+bpf-core da3d436e3fe ebpf: remove CONFIG_BPF_SYSCALL ifdefs in socket filter code
+bpf-core 735c9aa3d1f ebpf: add sched_cls_type and map it to sk_filter's verifier ops
+bpf-core 5a846f33721 ebpf: move read-only fields to bpf_prog and shrink bpf_prog_aux
+net-sched 9fb20960780 net_sched: add 64bit rate estimators
+net-sched e7170233939 net_sched: htb: do not setup default rate estimators
+net-sched c7e88ac8c92 htb: reorder struct htb_class fields for performance
+net-sched ff1e213d65d htb: refactor struct htb_sched fields for performance
+net-sched af482e81124 sch_htb: let skb->priority refer to non-leaf class
+net-sched e54bb8426f3 net: rcu-ify tcf_proto
+net-sched 4fcd6e867c1 net_sched: cls: refactor out struct tcf_ext_map
+net-sched 4a9e93013d4 net_sched: add struct net pointer to tcf_proto_ops->dump
+net-sched 8eb64445f68 sched, cls: check if we could overwrite actions when changing a filter
+net-sched ae800ed0bae net: sched: rcu'ify cls_bpf
+net-sched a032e39e3b7 net_sched: fix suspicious RCU usage in cls_bpf_classify()
+net-sched cc1a2c29773 net: sched: cls_basic use RCU
+net-sched a5003997485 net: sched: cls_cgroup use RCU
+net-sched 5e9d29ae693 net: sched: cls_flow use RCU
+net-sched cbfe8af7945 net: sched: use no more than one page in struct fw_head
+net-sched c0408828b7b net: sched: fw use RCU
+net-sched 2754c0c4dcc net: sched: RCU cls_route
+net-sched f0af23e9f82 net: sched: RCU cls_tcindex
+net-sched 20525917980 net: sched: make cls_u32 per cpu
+net-sched 34702dc0dec net: sched: make cls_u32 lockless
+net-sched 12131a9a7ef net: sched: rcu'ify cls_rsvp
+net-sched d202b04a93d net_sched: remove the first parameter from tcf_exts_destroy()
+net-sched 1b759b2247c net: sched: do not use tcf_proto 'tp' argument from call_rcu
+net-sched 046e648d42c net_sched: cls_bpf: remove unnecessary iteration and use passed arg
+net-sched bd5e0c5c26a net_sched: cls_bpf: remove faulty use of list_for_each_entry_rcu
+net-sched f69e7e15342 net: sched: cls: remove unused op put from tcf_proto_ops
+net-sched 699372d03d5 tc: cls_bpf: rename bpf_len to bpf_num_ops
+net-sched d16b9284ad4 net: cls_bpf: fix size mismatch on filter preparation
+bpf-core 46bfb08b374 cls_bpf: add initial eBPF support for programmable classifiers
+net-sched defcf92b57e net_sched: destroy proto tp when all filters are gone
+net-sched deca68b44ac cls_bpf: do eBPF invocation under non-bh RCU lock variant for maps
+bpf-core 7048f5ef10e ebpf: bpf_map_*: fix linker error on avr32 and openrisc arch
+bpf-core ad143c7ef7a ebpf: verifier: check that call reg with ARG_ANYTHING is initialized
+misc 0a5d3469afb net: ppp: Don't call bpf_prog_create() in ppp_lock
+other-arch-tools-samples bcd09d8f733 module_arch_freeing_init(): new hook for archs before module->module_init freed.
+other-arch-tools-samples 2b7397ced9b module: remove mod arg from module_free, rename module_memfree().
+bpf-core 4ba1abddc0b filter: refactor common filter attach code into __sk_attach_prog
+bpf-core 8cfe67bff0c ebpf: move CONFIG_BPF_SYSCALL-only function declarations
+bpf-core 127a6f27af6 ebpf: add prandom helper for packet sampling
+bpf-core bd2ba3b5b88 ebpf: add helper for obtaining current processor id
+bpf-core ce0d6127fca bpf: allow extended BPF programs access skb fields
+other-arch-tools-samples 566140cdeea samples: bpf: add skb->field examples and tests
+bpf-core 0d35db867ae bpf: allow BPF programs access 'protocol' and 'vlan_tci' fields
+net-sched d1ebb902da2 act_bpf: allow non-default TC_ACT opcodes as BPF exec outcome
+bpf-core 7494d27aeea ebpf, filter: do not convert skb->protocol to host endianess during runtime
+bpf-core 7bf36087c4b ebpf: add sched_act_type and map it to sk_filter's verifier ops
+net-sched d1dd853b29b act_bpf: add initial eBPF support for actions
+bpf-core d0c7a694e0d filter: introduce SKF_AD_VLAN_TPID BPF extension
+other-arch-tools-samples 6c666514bd4 tools: bpf_asm: cleanup vlan extension related token
+bpf-core 9faa1099fc6 tc: bpf: generalize pedit action
+tracing a278371f375 tracing: Add kprobe flag
+bpf-core f61f0e64932 tracing, perf: Implement BPF programs attached to kprobes
+bpf-core b1892bffd26 tracing: Allow BPF programs to call bpf_ktime_get_ns()
+bpf-core e8194c4e786 tracing: Allow BPF programs to call bpf_trace_printk()
+other-arch-tools-samples cf30a94ed51 samples/bpf: Add simple non-portable kprobe filter example
+other-arch-tools-samples 3e4c256f6dd samples/bpf: Add counting example for kfree_skb() function calls and the write() syscall
+other-arch-tools-samples d5c4757bfdf samples/bpf: Add IO latency analysis (iosnoop/heatmap) tool
+other-arch-tools-samples 5b753ff5b8b samples/bpf: Add kmem_alloc()/free() tracker tool
+tracing f9ecf531ee3 bpf: Fix the build on BPF_SYSCALL=y && !CONFIG_TRACING kernels, make it more configurable
+bpf-core 757a47bdb30 ebpf: add skb->priority to offset map for usage in {cls, act}_bpf
+bpf-core fc0148e798a tc: bpf: add checksum helpers
+bpf-core 4da06784a29 bpf: fix verifier memory corruption
+bpf-core 697a29ee313 bpf: fix bpf helpers to use skb->mac_header relative offsets
+bpf-core e9113e3d01b bpf: fix two bugs in verification logic when accessing 'ctx' pointer
+bpf-core 3c7d01b1d18 bpf: fix 64-bit divide
+misc 3c8723d222f test_bpf: indicate whether bpf prog got jited in test suite
+bpf-core 27ff07ae570 net: filter: add a callback to allow classic post-verifier transformations
+misc 7157e257c53 math64: New separate div64_u64_rem helper
+bpf-core 9d55337bdd0 net: filter: add __GFP_NOWARN flag for larger kmem allocs
+bpf-core d74e5348be5 seccomp: simplify seccomp_prepare_filter and reuse bpf_prepare_filter
+net-sched e2fc37a9ce2 REVERTMR: temp hacks
+bpf-core c835773e85f seccomp, filter: add and use bpf_prog_create_from_user from seccomp
+arch-arm b59d3c21b6d ARM: net fix emit_udiv() for BPF_ALU | BPF_DIV | BPF_K intruction.
+arch-arm ee283d92d91 ARM: net: delegate filter to kernel interpreter when imm_offset() return value can't fit into 12bits.
+misc 682b8d813c5 test: bpf: extend "load 64-bit immediate" testcase
+other-arch-tools-samples f8769d23036 samples/bpf: fix in-source build of samples with clang
+bpf-core 536e549f758 test_bpf: add 173 new testcases for eBPF
+bpf-core 96c23271876 test_bpf: add tests related to BPF_MAXINSNS
+misc 212f63faa30 test_bpf: fix sparse warnings
+bpf-core 76b2656b285 bpf: allow bpf programs to tail-call other bpf programs
+other-arch-tools-samples 8c9ae659394 samples/bpf: bpf_tail_call example for tracing
+other-arch-tools-samples 02d4756bd37 samples/bpf: bpf_tail_call example for networking
+net-sched c362190f427 net: sched: fix call_rcu() race on classifier module unloads
+misc 2ae76a4e2f7 test_bpf: Add backward jump test case
+misc 46dc4c1327c test_bpf: add more eBPF jump torture cases
+other-arch-tools-samples aa6f242500f tools: bpf_jit_disasm: fix segfault on disabled debugging log output
+misc 96c094c7e58 perf: Fix race in BPF program unregister
+misc 17f5500842b test_bpf: add similarly conflicting jump test case only for classic
+arch-arm 1ed5f5ad9f4 ARM: 8380/1: bpf: fix NOMMU build
+bpf-core e80098a8de7 bpf: allow BPF programs access skb->skb_iif and skb->dev->ifindex fields
+bpf-core 7782a5d36c4 bpf: add missing rcu protection when releasing programs from prog_array
+bpf-core 102b2faa31c ebpf: allow bpf_ktime_get_ns_proto also for networking
+bpf-core 6d631f34424 ebpf: misc core cleanup
+other-arch-tools-samples 313b7327b65 perf tools: Move linux/kernel.h to tools/include
+misc 8bed24af236 timekeeping: Cache optimize struct timekeeper
+other-arch-tools-samples b6c93665d8d clocksource: Get rid of cycle_last
+misc 16b5453ab6b Replace cycle_delta with delta
+misc d4117a1fd06 timekeeping: Restructure the timekeeper some more
+other-arch-tools-samples 961df815b78 timekeeping: Create struct tk_read_base and use it in struct timekeeper
+misc f2dff56db58 timekeeping: Use tk_read_base as argument for timekeeping_get_ns()
+misc 6c0edcf0e5e seqcount: Provide raw_read_seqcount()
+misc c3c7ee380be seqcount: Add raw_write_seqcount_latch()
+misc a11e1cc043b timekeeping: Provide fast and NMI safe access to CLOCK_MONOTONIC
+misc 2aefecea22b Fix seqlock comment
+misc e04cd272343 Fix incomplete cherry-pick of d28ede837
+other-arch-tools-samples c60447afd38 tools: Move tools/perf/util/include/linux/{list.h,poison.h} to tools/include
+misc e8980c544b5 Documentation/features/core: Add feature description and arch support status file for 'BPF-JIT'
+misc 20325c080fb Documentation/features: Explain kernel feature descriptions and add visualization script
+bpf-core 78d4fb69706 bpf: introduce bpf_clone_redirect() helper
+bpf-core f0f85e14254 bpf: fix build due to missing tc_verd
+bpf-core 59ffcc7bcb1 bpf: make programs see skb->data == L2 for ingress and egress
+bpf-core 214b861d781 bpf: allow programs to write to certain skb fields
+bpf-core f14075356cc bpf: introduce current->pid, tgid, uid, gid, comm accessors
+bpf-core f15ceaa752a bpf: allow networking programs to use bpf_trace_printk() for debugging
+tracing 0b4328a0009 bpf: let kprobe programs use bpf_get_smp_processor_id() helper
+bpf-core 764045a5eba bpf: disallow bpf tc programs access current->pid,uid
+other-arch-tools-samples 6a4fcf90d66 bpf: BPF based latency tracing
+misc f27a99abea8 test_bpf: extend tests for 32-bit endianness conversion
+bpf-core 9bd4da0e3b3 ebpf: remove self-assignment in interpreter's tail call
+net-sched 88fd7a6c552 tc: act_bpf: fix memory leak
+bpf-core 2a68bc0b62d ebpf: add helper to retrieve net_cls's classid cookie
+bpf-core 8a57d04e5b0 bpf: introduce bpf_skb_vlan_push/pop() helpers
+net-other 20e399173ad net: move vlan pop/push functions into common code
+bpf-core d12693c8a8d test_bpf: add bpf_skb_vlan_push/pop() tests
+net-sched bc7d479bd2b sched: cls_bpf: fix panic on filter replace
+arch-arm e83c333fabc ARM: net: handle negative offsets in BPF JIT.
+arch-arm 65739326a89 ARM: net: fix vlan access instructions in ARM JIT.
+bpf-core 0b422b514a6 ebpf: Allow dereferences of PTR_TO_STACK registers
+arch-arm 403703c0bf4 ARM: net: add support for BPF_ANC | SKF_AD_PKTTYPE in ARM JIT.
+arch-arm d1320c83d04 ARM: net: add support for BPF_ANC | SKF_AD_PAY_OFFSET in ARM JIT.
+arch-arm 79e25744f2b ARM: net: add support for BPF_ANC | SKF_AD_HATYPE in ARM JIT.
+net-sched af31212696a act_bpf: fix memory leaks when replacing bpf programs
+misc 63c11e141c1 test_bpf: assign type to native eBPF test cases
+bpf-core b55e4a85fe8 bpf: provide helper that indicates eBPF was migrated
+bpf-core 3a152ea19be bpf: also show process name/pid in bpf_jit_dump
+net-sched ed3274746d5 net: sched: fix refcount imbalance in actions
+other-arch-tools-samples b2828d13025 bpf_jit_disasm: also support reading jit dump from file
+net-other 4b85e212fe1 dst: Metadata destinations
+net-other d9bf00d4260 ip_tunnel: Make ovs_tunnel_info and ovs_key_ipv4_tunnel generic
+bpf-core 6935f10282b bpf: add helpers to access tunnel metadata
+bpf-core d991cb2e416 ebpf: add skb->hash to offset map for usage in {cls, act}_bpf or filters
+bpf-core d8af2a62fc8 Filter: change sk_buff hash to rxhash
+net-sched 8e00dee7716 act_bpf: properly support late binding of bpf action to a classifier
+tracing debca3646b4 tracing, perf: Implement BPF programs attached to uprobes
+misc dcfe5629b82 test_bpf: avoid oopsing the kernel when generate_test_data() fails.
+misc 90023669af8 test_bpf: allow tests to specify an skb fragment.
+misc 836f5be4ced test_bpf: test LD_ABS and LD_IND instructions on fragmented skbs.
+misc c30cfd1fe99 test_bpf: add module parameters to filter the tests to run.
+misc e4d22d4c223 test_bpf: add more tests for LD_ABS and LD_IND.
+misc ac037bbca33 test_bpf: add tests checking that JIT/interpreter sets A and X to 0.
+misc 788a0b6bac0 perf: add the necessary core perf APIs when accessing events counters in eBPF programs
+arch-arm acd4c225b44 perf: Remove type specific target pointers
+misc 8275b213220 Remove pmu count warning
+bpf-core 527930e70c3 bpf: Make the bpf_prog_array_map more generic
+bpf-core fb634b0b94b bpf: Add new bpf map type to store the pointer to struct perf_event
+bpf-core 1ba2706a99c bpf: Implement function bpf_perf_event_read() that get the selected hardware PMU conuter
+other-arch-tools-samples bf4438d0066 samples/bpf: example of get selected PMU counter value
+other-arch-tools-samples 081d5154a30 bpf: fix build warnings and add function read_trace_pipe()
+bpf-core 19be8097a88 bpf: fix bpf_perf_event_read() loop upper bound
+net-other d8a8482cd30 packet: add classic BPF fanout mode
+other-arch-tools-samples ac95018e1df selftests/net: test classic bpf fanout mode
+net-other e7c91ffc0c2 packet: add extended BPF fanout mode
+other-arch-tools-samples 37b54d5dd40 selftests/net: test extended BPF fanout mode
+bpf-core 077d7d7c21f net: Export bpf_prog_create_from_user().
+net-sched 56c2547f55a net_sched: act_bpf: remove unnecessary copy
+bpf-core 761c6723c70 bpf: fix bpf_skb_set_tunnel_key() helper
+tracing 1aa2b7c24f6 bpf: add support for %s specifier to bpf_trace_printk()
+misc c89b17ae6be lib: move strncpy_from_unsafe() into mm/maccess.c
+net-other 0e7842dce93 sock, diag: fix panic in sock_diag_put_filterinfo
+other-arch-tools-samples 9881d23bdfe perf tools: Copy linux/filter.h to tools/include
+bpf-core f3142b29b96 ebpf: fix fd refcount leaks related to maps in bpf syscall
+bpf-core 9bde0cc4563 bpf: fix out of bounds access in verifier log
+bpf-core 0fd95d11877 ebpf: emit correct src_reg for conditional jumps
+bpf-core b5bc6c64832 cls_bpf: introduce integrated actions
+bpf-core ef7b20bf0d6 bpf: add bpf_redirect() helper
+bpf-core 7c2a9005e21 sched, bpf: let stack handle !IFF_UP devs on bpf_clone_redirect
+net-sched 6b3b1bed4eb cls_cgroup: factor out classid retrieval
+bpf-core 6fa99c94219 REVERTME: bpf hacks 2
+net-sched ade7f728181 cls_bpf: also dump TCA_BPF_FLAGS
+net-sched 14d534a3676 cls_bpf: make binding to classid optional
+net-sched 400fa33988a cls_bpf: further limit exec opcodes subset
+other-arch-tools-samples 12733eabaa7 tools: bpf_jit_disasm: make get_last_jit_image return unsigned
+bpf-core ab24b215b02 ebpf: migrate bpf_prog's flags to bitfield
+bpf-core 2006b576dc7 sched, bpf: add helper for retrieving routing realms
+bpf-core 781ff0574d8 sched, bpf: make skb->priority writable
+bpf-core fb1792ee589 bpf: fix panic in SO_GET_FILTER with native ebpf programs
+bpf-core aa0d5e09df9 bpf, seccomp: prepare for upcoming criu support
+arch-arm 4b6a997898a ARM: net: make BPF_LD | BPF_IND instruction trigger r_X initialisation to 0.
+arch-arm 1bc818b408b ARM: net: support BPF_ALU | BPF_MOD instructions in the BPF JIT.
+bpf-core 5d4a5e77727 ebpf: include perf_event only where really needed
+bpf-core cbb0b5db6ba bpf: clear sender_cpu before xmit
+bpf-core 477f49e36c5 bpf, skb_do_redirect: clear sender_cpu before xmit
+bpf-core e10aa0b5b9d bpf: split state from prandom_u32() and consolidate {c, e}BPF prngs
+net-other c9b2283e2bd Revert "random: sprinkle e/f/prandom in places that deplete entropy often"
+misc 621b5549457 Revert "random32: use e/frandom for reseeding"
+misc 435d065aa5e Revert "lib/random32.c: minor cleanups and kdoc fix"
+misc 24d468bb6d5 Revert "random32: add __init prefix to prandom_start_seed_timer"
+misc 50280a895e5 Revert "random32: move rnd_state to linux/random.h, upgrade taus88 generator to taus113 from errata paper"
+misc dbe65ad8748 random32:  revert "random32: use msecs_to_jiffies for reseed times"
+misc 7e453979db2 random32: revert "random32: avoid attempt to late reseed if in the middle of seeding"
+misc dc46edce7a6 random32: add prandom_seed_full_state helper
+misc 6816633b1e6 net: move net_get_random_once to lib
+misc a7e78aa9ba8 once: make helper generic for calling functions once
+misc c63295c0ad2 Updates to random
+net-other 63fecdb18ff Add skb_sender_cpu_clear stub
+bpf-core e143dcb9b6e bpf: fix cb access in socket filter programs
+net-sched a1b7cf08fc2 net: sched: shrink struct qdisc_skb_cb to 28 bytes
+bpf-core 19c14f24f28 bpf: enable non-root eBPF programs
+bpf-core 131b9311d88 bpf: charge user for creation of BPF maps and programs
+other-arch-tools-samples 2fc0722e7c8 bpf: add unprivileged bpf tests
+bpf-core a322a028283 bpf: Need to call bpf_prog_uncharge_memlock from bpf_prog_put
+bpf-core 8bf347d6562 bpf: introduce bpf_perf_event_output() helper
+other-arch-tools-samples b1df84fd083 samples: bpf: add bpf_perf_event_output example
+bpf-core 9cbd1939f3f bpf: fix bpf_perf_event_read() helper
+tracing b2a3331ee96 bpf: make tracing helpers gpl only
+other-arch-tools-samples 185e6ef9bf6 bpf: sample: define aarch64 specific registers
+misc b94649fd865 seccomp, ptrace: add support for dumping seccomp filters
+bpf-core 23f2abc41ca bpf: convert hashtab lock to raw lock
+bpf-core 051b38be871 bpf: abstract anon_inode_getfd invocations
+bpf-core c8a19dd1059 bpf: align and clean bpf_{map,prog}_get helpers
+bpf-core dcacf244078 bpf: consolidate bpf_prog_put{, _rcu} dismantle paths
+bpf-core 1d99bcedbc7 bpf: add support for persistent maps/progs
+bpf-core a2463d3cb5c Fixup bpf inode
+net-other 6f56878752a Copy in netif_keep_dst
+net-other 39b9e9a93df wireguard: we have backported netif_keep_dst in our kernel
+misc 52aaefeb1dd dcache: dedup d_{backing_}inode
+other-arch-tools-samples 3692759d761 bpf: add sample usages for persistent maps/progs
+bpf-core 8e02ffc04cf bpf, verifier: annotate verbose printer with __printf
+misc f93f9ec74b3 bpf: add mod default A and X test cases
+tracing b9f9c6a5f25 bpf_trace: Make dependent on PERF_EVENTS
+other-arch-tools-samples 8a63710e07a bpf: samples: exclude asm/sysreg.h for arm64
+arch-arm 9c1170a07d8 bpf, arm: start flushing icache range from header
+bpf-core 3c89f954f76 bpf: fix clearing on persistent program array maps
+bpf-core 79d060463be bpf, array: fix heap out-of-bounds access when updating elements
+bpf-core d9b0fac9f73 bpf: fix allocation warnings in bpf maps and integer overflow
+bpf-core 6ed7bd34dbc net: filter: make JITs zero A for SKF_AD_ALU_XOR_X
+arch-arm e0a4e400d11 ARM: net: bpf: fix zero right shift
+bpf-core 67de1564062 Revert "bpf: fix allocation warnings in bpf maps and integer overflow"
+bpf-core cdbb70bf6e5 Revert "bpf, array: fix heap out-of-bounds access when updating elements"
+bpf-core 756ff0e5e39 Revert "bpf: fix clearing on persistent program array maps"
+bpf-core 00c556c08eb bpf: add show_fdinfo handler for maps
+bpf-core 67dcbebca76 bpf: fix clearing on persistent program array maps
+bpf-core cea9579b00d bpf, array: fix heap out-of-bounds access when updating elements
+bpf-core 33f0e27d363 bpf: fix allocation warnings in bpf maps and integer overflow
+bpf-core bb159f70c31 bpf, inode: allow for rename and link ops
+bpf-core d23a81f2158 bpf: move clearing of A/X into classic to eBPF migration prologue
+bpf-core 91b3c30990e bpf: hash: use atomic count
+bpf-core beb1f32e6c0 bpf: hash: move select_bucket() out of htab's spinlock
+bpf-core 3325e834cb8 bpf: hash: use per-bucket spinlock
+bpf-core 00ed3801759 net: bpf: reject invalid shifts
+bpf-core d57d35aaa9e perf/bpf: Convert perf_event_array to use struct file
+bpf-core e7c3116dfd3 bpf: introduce BPF_MAP_TYPE_PERCPU_HASH map
+bpf-core 83e2d25725f bpf: introduce BPF_MAP_TYPE_PERCPU_ARRAY map
+bpf-core af6b809e9e2 bpf: add lookup/update support for per-cpu hash and array maps
+bpf-core 99f5c8ead2d bpf: fix branch offset adjustment on backjumps after patching ctx expansion
+bpf-core 9e1265342f1 bpf: grab rcu read lock for bpf_percpu_hash_update
+net-other 91439c3dceb Undo changes from __alloc_percpu_gfp to __alloc_percpu
+bpf-core 50c41f2a87a bpf: add bpf_skb_load_bytes helper
+bpf-core 9616dc70081 bpf: fix misleading comment in bpf_convert_filter
+net-other 394d7591d5e soreuseport: define reuseport groups
+net-other 13c42e65d29 soreuseport: fast reuseport UDP socket selection
+bpf-core bf8b37365d1 tun, bpf: fix suspicious RCU usage in tun_{attach, detach}_filter
+bpf-core 671bb6fba1f bpf: try harder on clones when writing into skb
+bpf-core 879c893d9ab bpf: reject wrong sized filters earlier
+bpf-core a54efeb0b03 soreuseport: setsockopt SO_ATTACH_REUSEPORT_[CE]BPF
+bpf-core 81ff987eff3 bpf: add skb_postpush_rcsum and fix dev_forward_skb occasions
+bpf-core ed4d5d50edd bpf: export helper function flags and reject invalid ones
+bpf-core bf438afa988 bpf: introduce BPF_MAP_TYPE_STACK_TRACE
+bpf-core fe526a703d6 bpf: add new arg_type that allows for 0 sized stack buffer
+bpf-core b40615f90cc bpf: Mark __bpf_prog_run() stack frame as non-standard
+bpf-core 573b82f8547 bpf: prevent kprobe+bpf deadlocks
+bpf-core 45fd2c8410a bpf: introduce percpu_freelist
+bpf-core 5f1a44eefca bpf: pre-allocate hash map elements
+bpf-core eb99d1b2bf8 bpf: check for reserved flag bits in array and stack maps
+bpf-core 8a747b81499 bpf: convert stackmap to pre-allocation
+bpf-core 2717d6b3c48 bpf: bpf_stackmap_copy depends on CONFIG_PERF_EVENTS
+bpf-core 224cda16947 bpf: avoid copying junk bytes in bpf_get_current_comm()
+bpf-core 487d83202ad bpf: add missing map_flags to bpf_map_show_fdinfo
+bpf-core 3c3211757d0 bpf: reject invalid names right in ->lookup()
+misc 32da9f5485a perf: remove unused __addr variable
+tracing 989be6d7aba tracing/perf: Move the PERF_MAX_TRACE_SIZE check into perf_trace_buf_prepare()
+tracing 09ff7961b88 perf: Avoid horrible stack usage
+bpf-core 538ddd91ffb tun: use socket locks for sk_{attach,detatch}_filter
+other-arch-tools-samples 06fc3ecfe09 perf: generalize perf_callchain
+tracing 9c04793ef46 perf: split perf_trace_buf_prepare into alloc and update parts
+bpf-core b4a8a3a978f perf, bpf: allow bpf programs attach to tracepoints
+tracing 17e976c4919 tracepoint: Use struct pointer instead of name hash for reg/unreg tracepoints
+tracing 607952a7338 Remove pmu count check in bpf_trace
+tracing 4af44e4cfe6 bpf: register BPF_PROG_TYPE_TRACEPOINT program type
+bpf-core c8a91fde67a bpf: support bpf_get_stackid() and bpf_perf_event_output() in tracepoint programs
+misc 4256823aaa9 Remove static from perf_event_output
+bpf-core 726f9099ec0 bpf: sanitize bpf tracepoint access
+bpf-core 91bbb3a79fd bpf, verifier: further improve search pruning
+bpf-core 2a48d14d0f3 bpf: simplify verifier register state assignments
+bpf-core ed63b5438dc bpf/verifier: reject invalid LD_ABS | BPF_DW instruction
+bpf-core 2a1bfb0faba bpf, verifier: add bpf_call_arg_meta for passing meta data
+bpf-core b2425a7ba42 bpf, verifier: add ARG_PTR_TO_RAW_STACK type
+bpf-core a151319244b bpf: add generic bpf_csum_diff helper
+bpf-core db73d05cd31 bpf: remove artificial bpf_skb_{load, store}_bytes buffer limitation
+bpf-core 137591a1188 bpf: don't emit mov A,A on return
+bpf-core ab2b5519292 bpf: fix csum update in bpf_l4_csum_replace helper for udp
+net-other b62283f2770 Copy in inet_proto_csum_replace_by_diff
+bpf-core 5c388dc8b08 bpf: allow bpf_csum_diff to feed bpf_l3_csum_replace as well
+bpf-core a5fba02712e bpf: add flags to bpf_skb_store_bytes for clearing hash
+bpf-core 19432069893 bpf: make helper function protos static
+bpf-core 0560a0b8aed bpf: make skb->tc_classid also readable
+bpf-core 0f879cfbdd3 bpf, dst: add and use dst_tclassid helper
+bpf-core 0992beb5b70 bpf: support ipv6 for bpf_skb_{set,get}_tunnel_key
+bpf-core 6e5e2c885d9 bpf: fix csum setting for bpf_set_tunnel_key
+bpf-core 12016739e7e bpf: allow to propagate df in bpf_skb_set_tunnel_key
+bpf-core 5596cef37f6 bpf: support for access to tunnel options
+bpf-core b6f0786e58e bpf: support flow label for bpf_skb_{set, get}_tunnel_key
+bpf-core 9e833d7b24f ip_tunnels, bpf: define IP_TUNNEL_OPTS_MAX and use it
+bpf-core 288010e8976 bpf: make padding in bpf_tunnel_key explicit
+bpf-core 69645d84701 bpf: convert relevant helper args to ARG_PTR_TO_RAW_STACK
+bpf-core 65a52b10dbd bpf: add event output helper for notifications/sampling/logging
+bpf-core 810d130f365 bpf: fix double-fdput in replace_map_fd_with_map_ptr()
+bpf-core c7cf36c9f2a perf core: Allow setting up max frame stack depth via sysctl
+bpf-core fe41de492c7 bpf: fix refcnt overflow
+bpf-core 0600342b274 bpf: fix check_map_func_compatibility logic
+bpf-core 7275827e02f bpf: cleanup verifier code
+bpf-core 81273aefa5b bpf: direct packet access
+bpf-core 55712a26914 bpf: improve verifier state equivalence
+bpf-core a83ebbc7642 bpf: minor cleanups in ebpf code
+bpf-core 892dea4267f bpf: add bpf_patch_insn_single helper
+bpf-core 75261d83d36 bpf: prepare bpf_int_jit_compile/bpf_prog_select_runtime apis
+tracing 5c6030d7163 bpf: avoid warning for wrong pointer cast
+bpf-core e495b838206 bpf, trace: add BPF_F_CURRENT_CPU flag for bpf_perf_event_output
+tracing 7a689344b44 bpf, trace: use READ_ONCE for retrieving file ptr
+bpf-core 3ecca488be4 bpf: move bpf_jit_enable declaration
+bpf-core b0a32351428 bpf: add generic constant blinding for use in jits
+bpf-core 9281428b9e5 perf core: Pass max stack as a perf_callchain_entry context
+bpf-core 99c8086208f bpf: rather use get_random_int for randomizations
+bpf-core 9770a19f1da bpf: Use mount_nodev not mount_ns to mount the bpf filesystem
+bpf-core 98f2017aca9 bpf: support decreasing order in direct packet access
+bpf-core 1b60dcc2aab bpf: teach verifier to recognize imm += ptr pattern
+bpf-core bd7b36ef803 bpf, inode: disallow userns mounts
+bpf-core efc8234c347 perf core: Per event callchain limit
+bpf-core 246010914a8 bpf: fix matching of data/data_end in verifier
+bpf-core 5ef66fbb130 bpf, maps: add release callback
+bpf-core 7b01229a878 bpf, maps: extend map_fd_get_ptr arguments
+bpf-core 08c7b237701 bpf, maps: flush own entries on perf map release
+bpf-core e3eacf80d93 bpf: minor cleanups on fd maps and helpers
+bpf-core a3f0382f99a bpf: don't use raw processor id in generic helper
+bpf-core da8bfde0767 bpf: generally move prog destruction to RCU deferral
+bpf-core 6a60a88046d bpf: refactor bpf_prog_get and type check into helper
+bpf-core 15ed0a78715 cgroup: bpf: Add BPF_MAP_TYPE_CGROUP_ARRAY
+bpf-core 748817e8f5f bpf: add bpf_skb_change_proto helper
+bpf-core 9bcadce12e1 bpf: add bpf_skb_change_type helper
+bpf-core b30bda2411d cgroup: bpf: Add bpf_skb_in_cgroup_proto
+bpf-core 555e738bf53 bpf: make inode code explicitly non-modular
+bpf-core 25ee4e6f354 bpf: avoid stack copy and use skb ctx for event output
+bpf-core c954015e565 bpf: bpf_event_entry_gen's alloc needs to be in atomic context
+bpf-core f9dd6b561fb bpf: add bpf_prog_add api for bulk prog refcnt
+bpf-core 4a5f2764dcf bpf: cleanup bpf_prog_run_{save,clear}_cb helpers
+bpf-core 95ad5e52e8e bpf: wire in data and data_end for cls_act_bpf
+bpf-core dc6034c5ef4 bpf: add XDP prog type for early driver filter
+bpf-core 0224e6e90c2 bpf: enable direct packet data write for xdp progs
+bpf-core 8e6869614fb bpf: fix method of PTR_TO_PACKET reg id generation
+bpf-core b61cc41ac33 bpf: restore behavior of bpf_map_update_elem
+bpf-core 8e0ef89d102 bpf: add bpf_get_hash_recalc helper
+bpf-core b40ff1eeb39 bpf: introduce bpf_get_current_task() helper
+tracing cf135677ed4 kernel/trace/bpf_trace.c: work around gcc-4.4.4 anon union initialization bug
+bpf-core 3904709d6a3 bpf: Add bpf_probe_write_user BPF helper to be called in tracers
+bpf-core e0d661ad47f bpf: Add bpf_current_task_under_cgroup helper
+bpf-core f5ca36b34d9 bpf: fix bpf_skb_in_cgroup helper naming
+bpf-core e4e555700ad bpf: allow helpers access the packet directly
+bpf-core fb3663e80ec bpf: support 8-byte metafield access
+bpf-core 42eead6c8dd bpf: perf_event progs should only use preallocated maps
+bpf-core 3532303e7b4 bpf: fix range propagation on direct packet access
+bpf-core bfdc5aa3e18 bpf: fix write helpers with regards to non-linear parts
+bpf-core f0bfc16cadf bpf: use skb_pkt_type_ok helper in bpf_skb_change_type
+net-other b5bb531bae9 Copy in skb_postpush_rcsum
+bpf-core 0493e9f7da6 bpf: add bpf_skb_change_tail helper
+bpf-core 7f5cf6decb5 bpf: enable event output helper also for xdp types
+bpf-core e43128361b7 bpf: get rid of cgroup helper related ifdefs
+bpf-core d6551d7ce10 bpf: minor cleanups in helpers
+tracing 3940e53926e bpf: allow bpf_get_prandom_u32() to be used in tracing
+bpf-core 7a24f4635a7 bpf: introduce BPF_PROG_TYPE_PERF_EVENT program type
+bpf-core 604109f2ab2 bpf: add BPF_SIZEOF and BPF_FIELD_SIZEOF macros
+tracing e2842dc278c bpf, perf: split bpf_perf_event_output
+bpf-core 307934ff0be bpf: add own ctx rewriter on ifindex for clsact progs
+arch-arm 38d033637cf Updates to arm perf_event.c from b40ef3411408 upstream
+other-arch-tools-samples c9ecff42de7 objtool: Add STACK_FRAME_NON_STANDARD() macro
+cgroup 58548d04a51 cgroup: record ancestor IDs and reimplement cgroup_is_descendant() using it
+kernfs-sysfs cb3ab8d7fbb cgroup, kernfs: make mountinfo show properly scoped path for cgroup namespaces
+kernfs-sysfs 55e53747943 kernfs: Add API to generate relative kernfs path
+kernfs-sysfs 5e7f5390f66 UPSTREAM: kernfs: add kernfs_ops->open/release() callbacks
+kernfs-sysfs 7111af88795 BACKPORT: fs: kernfs: add poll file operation
+kernfs-sysfs cce967a536e kernfs: implement kernfs_walk_and_get()
+cgroup 237efdf3499 cgroup: implement cgroup_get_from_path() and expose cgroup_put()
+cgroup 1e88b039e62 cgroup: kill cgrp_ss_priv[CGROUP_CANFORK_COUNT] and friends
+net-other c4c3945f790 netprio_cgroup: limit the maximum css->id to USHRT_MAX
+cgroup 733348514cf UPSTREAM: cgroup: add support for eBPF programs
+misc ebac07e7090 sched: new clone flag CLONE_NEWCGROUP for cgroup namespace
+misc 73cc64422bc UPSTREAM: cgroup: Fix CGROUP_BPF config
+misc 174137f46e3 UPSTREAM: cgroup: move CONFIG_SOCK_CGROUP_DATA to init/Kconfig
+kernfs-sysfs 8ce18c5fa75 kernfs_path_from_node_locked: don't overwrite nlen
+kernfs-sysfs 6cd7f3f214a kernfs: make kernfs_path*() behave in the style of strlcpy()
+misc 02b9f9c9998 vfs: Pass data, ns, and ns->userns to mount_ns
+cgroup b02bd896db8 remove leftovers from 6ea07b4590d3174a53303
+kernfs-sysfs 3ab2ac8f171 kernfs: define kernfs_node_dentry
+net-other 4eebd38f385 common object embedded into various struct ....ns
+security 9295cc1a3ad fs: Limit file caps to the user namespace of the super block
+misc fccea73c67b switch the rest of proc_ns_operations to working with &...->ns
+net-other bae62ecb2f3 netns: switch ->get()/->put()/->install()/->inum() to working with &net->ns
+misc c06815c6cd4 make mntns ->get()/->put()/->install()/->inum() work with &mnt_ns->ns
+net-other 4a74e8251ff make proc_ns_operations work with struct ns_common * instead of void *
+net-other cad56e8f4d3 new helpers: ns_alloc_inum/ns_free_inum
+net-other d509fe1c5ad copy address of proc_ns_ops into ns_common
+net-other 26de2ea0085 bury struct proc_ns in fs/proc
+misc 7c74fcea453 take the targets of /proc/*/ns/* symlinks to separate fs
+cgroup 7ded042dcd5 net: wrap sock->sk_cgrp_prioidx and ->sk_classid inside a struct
+cgroup 3fd1a55b936 sock, cgroup: add sock->sk_cgroup
+cgroup 00ba465d721 net, cgroup: cgroup_sk_updat_lock was missing initializer
+cgroup 735b45002ec cgroup: fix a typo.
+cgroup 9c7ed18340e cgroup: demote subsystem init messages to KERN_DEBUG
+cgroup 0ba15732b93 cgroup: provide cgroup_nov1= to disable controllers in v1 mounts
+cgroup 2858c0c8e57 cgroup: introduce cgroup namespaces
+cgroup e38f48ed399 cgroup: cgroup namespace setns support
+cgroup 06060972b00 cgroup: mount cgroupns-root when inside non-init cgroupns
+cgroup 10573e28b1e Add FS_USERNS_FLAG to cgroup fs
+cgroup c4eb9658149 cgroup: fix alloc_cgroup_ns() error handling in copy_cgroup_ns()
+cgroup 55de1072691 cgroup: fix error return value of cgroup_addrm_files()
+cgroup c09303aab46 Revert "cgroup: add cgroup_subsys->css_e_css_changed()"
+cgroup b01239e1d96 cgroup: s/child_subsys_mask/subtree_ss_mask/
+cgroup e4b045c8c33 cgroup: convert for_each_subsys_which() to do-while style
+cgroup 75634486441 cgroup: use do_each_subsys_mask() where applicable
+cgroup 571b114e2e7 cgroup: make cgroup subsystem masks u16
+cgroup a25596f7b8d cgroup: s/cgrp_dfl_root_/cgrp_dfl_/
+cgroup b31b72337b3 cgroup: make css_tryget_online_from_dir() also recognize cgroup2 fs
+cgroup 89910123d16 cgroup: use ->subtree_control when testing no internal process rule
+cgroup beb19273875 cgroup: fix a mistake in warning message
+cgroup e65de43c6a8 cgroup: fix and restructure error handling in copy_cgroup_ns()
+cgroup 15984c7a830 cgroup: reset css on destruction
+cgroup e652f22db39 cgroup: re-hash init_css_set after subsystems are initialized
+cgroup bbbcb20d15f cgroup: suppress spurious de-populated events
+cgroup 6133b43c93d cgroup: separate out interface file creation from css creation
+cgroup 29779f2fbff cgroup: explicitly track whether a cgroup_subsys_state is visible to userland
+cgroup 9b8b0e92561 cgroup: reorder operations in cgroup_mkdir()
+cgroup d41eb8319ed cgroup: factor out cgroup_create() out of cgroup_mkdir()
+cgroup 9ac8fca206b cgroup: introduce cgroup_control() and cgroup_ss_mask()
+cgroup 3426755c32c cgroup: factor out cgroup_drain_offline() from cgroup_subtree_control_write()
+cgroup 88444f7674a cgroup: factor out cgroup_apply_control_disable() from cgroup_subtree_control_write()
+cgroup f7eb9527175 cgroup: factor out cgroup_apply_control_enable() from cgroup_subtree_control_write()
+cgroup 55a06bb7085 cgroup: make cgroup_drain_offline() and cgroup_apply_control_{disable|enable}() recursive
+cgroup 3e975354ab4 cgroup: introduce cgroup_{save|propagate|restore}_control()
+cgroup b8446128a15 cgroup: factor out cgroup_{apply|finalize}_control() from cgroup_subtree_control_write()
+cgroup 769d278f63e cgroup: combine cgroup_mutex locking and offline css draining
+cgroup 2951cd69547 cgroup: use cgroup_apply_enable_control() in cgroup creation path
+cgroup 11baa1b9bce cgroup: reimplement rebind_subsystems() using cgroup_apply_control() and friends
+cgroup 4aee0f437b6 cgroup: make cgroup_calc_subtree_ss_mask() take @this_ss_mask
+cgroup 1f008b37155 cgroup: allocate 2x cgrp_cset_links when setting up a new root
+cgroup c6d5faff320 cgroup: update css iteration in cgroup_update_dfl_csses()
+cgroup b94b726d70b cgroup: fix incorrect destination cgroup in cgroup_update_dfl_csses()
+cgroup dd58b27a5b9 cgroup: move migration destination verification out of cgroup_migrate_prepare_dst()
+cgroup a148bce7b1b cgroup: make cgroup[_taskset]_migrate() take cgroup_root instead of cgroup
+cgroup 431f0ef0543 cgroup: use css_set->mg_dst_cgrp for the migration target cgroup
+cgroup 939d81e5b43 cgroup: implement cgroup_subsys->implicit_on_dfl
+cgroup d6420fbb154 cgroup: fix compile warning
+cgroup 63852c3e363 cgroup: remove redundant cleanup in css_create
+cgroup 34cee7c98cf cgroup: fix idr leak for the first cgroup root
+cgroup 6a5384ed4ca cgroup: allow NULL return from ss->css_alloc()
+cgroup da2843d0134 cgroup: Add cgroup_get_from_fd
+bpf-core 32d7829a78a bpf: enforce recursion limit on redirects
+bpf-core f485855b973 bpf: also call skb_postpush_rcsum on xmit occasions
+bpf-core 4166601157d bpf: fix checksum fixups on bpf_skb_store_bytes
+bpf-core f12911e220d bpf: fix checksum for vlan push/pop helper
+bpf-core 6218c8c09cd bpf: add BPF_CALL_x macros for declaring helpers
+bpf-core b3ad8903f49 bpf, verifier: enforce larger zero range for pkt on overloading stack buffs
+bpf-core aaa2c28841a bpf: direct packet write and access for helpers for clsact progs
+bpf-core 75d3a240054 bpf: don't (ab)use instructions to store state
+bpf-core 9fb2a492f10 bpf: expose internal verfier structures
+bpf-core aa05b74f9c0 bpf: enable non-core use of the verfier
+bpf-core 41c254e1f08 bpf: recognize 64bit immediate loads as consts
+bpf-core 8e85caaf163 bpf: Set register type according to is_valid_access()
+bpf-core 8520b9cbdb5 bpf: clean up put_cpu_var usage
+bpf-core 58a3618681d bpf: allow access into map value arrays
+bpf-core a8d42a3fded bpf: fix htab map destruction when extra reserve is in use
+bpf-core 7ff8b8d4f58 bpf: fix range arithmetic for bpf map access
+bpf-core b185d26f464 bpf: fix states equal logic for varlen access
+bpf-core dc236c53b16 bpf: Detect identical PTR_TO_MAP_VALUE_OR_NULL registers
+bpf-core 42c61b8de45 bpf: fix state equivalence
+bpf-core 574b4a5b490 bpf: fix regression on verifier pruning wrt map lookups
+bpf-core 1247c6f9810 bpf: fix mark_reg_unknown_value for spilled regs on map value marking
+bpf-core bc938b90501 bpf: improve verifier packet range checks
+bpf-core cb561ad77fd bpf: enhance verifier to understand stack pointer arithmetic
+bpf-core ed951b3d361 bpf: don't let ldimm64 leak map addresses on unprivileged
+bpf-core e541c351804 UPSTREAM: bpf: add BPF_PROG_ATTACH and BPF_PROG_DETACH commands
+bpf-core f0f8af9e114 BACKPORT: UPSTREAM: bpf: pass sk to helper functions
+bpf-core 7833ad02bce UPSTREAM: bpf: add new prog type for cgroup socket filtering
+bpf-core 3a7a8263349 BACKPORT: bpf: introduce BPF_F_ALLOW_OVERRIDE flag
+bpf-core 4243de8d02e FROMLIST: [net-next,v2,1/2] bpf: Allow CGROUP_SKB eBPF program to access sk_buff
+bpf-core 8673da2dbf8 FROMLIST: [net-next,v2,2/2] bpf: Remove the capability check for cgroup skb eBPF program
+bpf-core b7c84722b9e FROMLIST: bpf: cgroup skb progs cannot access ld_abs/ind
+bpf-core b99dc9df4f8 bpf: don't trigger OOM killer under pressure with map alloc
+bpf-core 5431b1c1c6a bpf: prevent leaking pointer via xadd on unpriviledged
+bpf-core a91d7534001 bpf, verifier: add additional patterns to evaluate_reg_imm_alu
+bpf-core 9990722653a bpf: adjust verifier heuristics
+bpf-core 2ce64da0eb6 bpf, verifier: fix alu ops against map_value{, _adj} register types
+bpf-core b51ebfff5ee bpf: fix mixed signed/unsigned derived min/max value bounds
+bpf-core 3ee027a1eec bpf/verifier: fix min/max handling in BPF_SUB
+bpf-core 06a3555f878 bpf/verifier: reject BPF_ALU64|BPF_END
+bpf-core dc3785a1e3e bpf: move bpf_map_show_fdinfo to match upstream location
+bpf-core d7c48eac79d BACKPORT: bpf: Add file mode configuration into bpf maps
+bpf-core dec8d4e0d66 bpf: fix lockdep splat
+bpf-core efb0228c3eb bpf: adjust insn_aux_data when patching insns
+bpf-core 822e2b1eaff bpf: fix branch pruning logic
+bpf-core 10825ed7866 bpf: reject out-of-bounds stack pointer calculation
+bpf-core d23450ac9be bpf: fix incorrect sign extension in check_alu_op()
+bpf-core 2e557caff69 bpf/verifier: Fix states_equal() comparison of pointer and UNKNOWN
+bpf-core 5c96401ecaa bpf: move fixup_bpf_calls() function
+bpf-core 6026bf40758 bpf: refactor fixup_bpf_calls()
+bpf-core aea88fb6dc3 bpf: prevent out-of-bounds speculation
+bpf-core fd80fc3f660 bpf, array: fix overflow in max_entries and undefined behavior in index_mask
+bpf-core 82fd89062b2 bpf: fix bpf_tail_call() x64 JIT
+bpf-core da8ceb12ffe bpf: introduce BPF_JIT_ALWAYS_ON config
+bpf-core deeabd12821 bpf: arsh is not supported in 32 bit alu thus reject it
+bpf-core 5c1f1b0ec9b bpf: fix divides by zero
+bpf-core a2246446d28 bpf: fix 32-bit divide by zero
+bpf-core 1d1fe82c6ff bpf: reject stores into ctx via st and xadd
+bpf-core 6918576da52 bpf: fix function type for __bpf_prog_run
+bpf-core eb705156933 bpf: fix wrong exposure of map_flags into fdinfo for lpm
+bpf-core 3a07ebd24b1 bpf: fix mlock precharge on arraymaps
+bpf-core 62882e5b8aa bpf: add schedule points in percpu arrays management
+arch-arm 82a6410d3f9 perf/core: Set event's default ::overflow_handler()
+bpf-core c1b6b2e8cdd perf, bpf: add perf events core support for BPF_PROG_TYPE_PERF_EVENT programs
+net-other 2486cc68486 UPSTREAM: netfilter: xt_bpf: support ebpf
+bpf-core 886f7f37871 UPSTREAM: netfilter: xt_bpf: Fix XT_BPF_MODE_FD_PINNED mode of 'xt_bpf_info_v1'
+net-other 69840724ae9 UPSTREAM: netfilter: xt_bpf: add overflow checks
+bpf-core 34ad5d29ac9 BACKPORT: fix "netfilter: xt_bpf: Fix XT_BPF_MODE_FD_PINNED mode of 'xt_bpf_info_v1'"
+bpf-core b4fe91bedc1 bpf: skip unnecessary capability check
+bpf-core cae632f8a91 bpf: map_get_next_key to return first key on NULL
+bpf-core 33f2a2ddb13 bpf: fix references to free_bpf_prog_info() in comments
+bpf-core a52afa00a8e bpf/verifier: Add spi variable to check_stack_write()
+bpf-core f153056510c bpf/verifier: Pass instruction index to check_mem_access() and check_xadd()
+bpf-core 1072e7cacd2 bpf: Prevent memory disambiguation attack
+bpf-core 27234b93786 bpf: check pending signals while verifying programs
+bpf-core f27c7a0e96a bpf: fix struct htab_elem layout
+bpf-core dab6044a53b bpf: convert htab map to hlist_nulls
+bpf-core b7bcab4730f UPSTREAM: bpf: relax inode permission check for retrieving bpf program
+bpf-core 560f796f959 bpf: silence warning messages in core
+bpf-core 482a7c8ff3e bpf: get rid of pure_initcall dependency to enable jits
+net-other 057b3f52842 bpf: restrict access to core bpf sysctls
+bpf-core 11928a17149 bpf: add bpf_jit_limit knob to restrict unpriv allocations
+bpf-core 63649cb1dac BACKPORT: bpf: multi program support for cgroup+bpf
+misc ab34e154d8f UPSTREAM: bpf: use the same condition in perf event set/free bpf handler
+tracing 5b1200f242c perf, bpf: minimize the size of perf_trace_() tracepoint handler
+bpf-core ec55f5e97e6 BACKPORT: bpf: permit multiple bpf attachments for a single perf event
+other-arch-tools-samples 40555cfe12f arm64: bpf_jit_comp: drop artifact
+bpf-core e30435a9741 bpf: add helper to invalidate hash
+bpf-core 2e7bf4dc493 ANDROID: Fix missing uapi headers
+bpf-core fdb1fbf090f bpf: Fix buggy rsh min/max bounds tracking
+bpf-core c971f68dec6 bpf: fix bpf_jit_limit knob for PAGE_SIZE >= 64K
+net-other 7316893f392 net, sysctl: Fix compiler warning when only cBPF is present
+misc c1242b5c3da perf, bpf: fix conditional call to bpf_overflow_handler
+bpf-core 5d02b61122e FROMLIST: [net-next,v2,1/2] bpf: Allow CGROUP_SKB eBPF program to access sk_buff
+bpf-core 576cfc1e707 bpf, trace: add BPF_F_CURRENT_CPU flag for bpf_perf_event_read
+tracing c7bd5fd4b86 bpf, trace: fetch current cpu only once
+tracing 4f44c4d4233 bpf: Constify bpf_verifier_ops structure
+net-other 255ea9a1c45 net/compat: Add missing sock updates for SCM_RIGHTS
+bpf-core 68217baf3d5 bpf: use bpf_get_smp_processor_id_proto instead of raw one
+bpf-core dd4238dc34a bpf: use skb_to_full_sk helper in bpf_skb_under_cgroup
+bpf-core e5b2a23b307 UPSTREAM: bpf: restore skb->sk before pskb_trim() call
+bpf-core 1a49c1bf09d UPSTREAM: net: filter: run cgroup eBPF ingress programs
+bpf-core aacd970757f bpf: Remove MTU check in __bpf_skb_max_len
+net-other 3355d43da07 Fix recursion limit
+bpf-core 77178bfada3 bpf: add bpf_clone_redirect to bpf_helper_changes_pkt_data
+bpf-core ee30475497b BACKPORT: net: dev_is_mac_header_xmit() true for ARPHRD_RAWIP
+bpf-core 8a02d701033 FROMGIT: bpf: Do not change gso_size during bpf_skb_change_proto()
+bpf-core 71feae3e883 soreuseport: Prep for fast reuseport TCP socket selection
+bpf-core 422e075d24d bpf: reject wrong sized filters earlier
+bpf-core 24d7c450dc9 bpf: Check for integer overflow when using roundup_pow_of_two()
+bpf-core 09ec64ccdc8 ANDROID: bpf: validate bpf_func when BPF_JIT is enabled with CFI
+bpf-core 64b74edd95f bpf: Remove recursion prevention from rcu free callback
+bpf-core bbe42348ed2 FROMLIST: bpf: cgroup skb progs cannot access ld_abs/ind
+tracing 696972ae448 bpf: fix bpf_trace_printk on 32 bit archs
+tracing 211f75f67fe bpf: Fix un-initialized variable in bpf_trace_printk
+tracing 3104babedd6 BACKPORT: Add support for BPF_FUNC_probe_read_str
+net-other e699daa4a2b net: constify sock_diag_check_cookie()
+misc cefbb153397 perf, events: add non-linear data support for raw records
+net-other e945eeb83cb net: add real socket cookies
+bpf-core 10059818de0 BACKPORT: UPSTREAM: Add a helper function to get socket cookie in eBPF
+bpf-core 979d137f115 BACKPORT: UPSTREAM: Add a eBPF helper function to retrieve socket uid
+bpf-core 139dc4b1541 FROMLIST: [net-next,v2,1/2] bpf: Allow CGROUP_SKB eBPF program to access sk_buff
+net-other 5bb847af82c BACKPORT [FROMLIST] New getsockopt option to get socket cookie
+net-other 4187fd90993 net: ipv4, ipv6: run cgroup eBPF egress programs
+net-other 6386aa4463d FROMLIST: ipv6: Initial skb->dev and skb->protocol in ip6_output
+net-other 323de4d2163 FROMLIST: bpf: Remove duplicate tcp_filter hook in ipv6
+cgroup 1763b576a53 cgroupns: Fix the locking in copy_cgroup_ns
+cgroup a4922e0a3e3 cgroupns: Only allow creation of hierarchies in the initial cgroup namespace
+cgroup f8ca30284be cgroup: make cgroup_path() and friends behave in the style of strlcpy()
+cgroup f9999578244 cgroup: duplicate cgroup reference when cloning sockets
+cgroup 1d9b8711e6f kernel: add a helper to get an owning user namespace for a namespace
+cgroup c630dc2afe1 cgroup: fix invalid controller enable rejections with cgroup namespace
+cgroup 4948ba019dd cgroup: fix error handling regressions in proc_cgroup_show() and cgroup_release_agent()
+cgroup 0c2371b1484 cgroup: don't online subsystems before cgroup_name/path() are operational
+kernfs-sysfs b2e31a92d54 fs: Add user namespace member to struct super_block
+cgroup 0876f53883e BACKPORT: cgroup: misc changes
+cgroup c65c7ac0a9f cgroup: replace out_idr_free with actual code
+cgroup da52097d159 cgroup: fix cgroup_sk_alloc() for sk_clone_lock()
+cgroup 3fd1e2f6b6d cgroup: add missing skcd->no_refcnt check in cgroup_sk_clone()
+cgroup 9399a493110 cgroup: memcg: net: do not associate sock with unrelated cgroup
+net-other 00c91879ff5 netprio_cgroup: Fix unlimited memory leak of v2 cgroups
+cgroup 0a0f19671ed UPSTREAM: cgroup add cftype->open/release() callbacks
+cgroup d0f6ae1f0ed FROMLIST: kernel: cgroup: add poll file operation
+cgroup 27adda13356 cgroup: Disable IRQs while holding css_set_lock
+cgroup a5a1b2507f3 cgroup: add tracepoints for basic operations
+cgroup a4315b7bd9a cgroup: refactor allow_attach function into common code
+cgroup 4456155a504 cgroup: Add generic cgroup subsystem permission checks
+cgroup 763b7ec511c Revert "cgroup: Disable IRQs while holding css_set_lock"
+cgroup d4dfb5a84eb cgroup: Add task_under_cgroup_hierarchy cgroup inline function to headers
+net-other ac252659558 FROMLIST: Remove the redundant skb->dev initialization in ip6_fragment
+cgroup 2f91d2cc3df cgroup changes from 58761abdf3d30700
+cgroup 43753d6f37e Changes to cgroup from e7f13c458c563
+misc 778da66e808 perf: Introduce a flag to enable close-on-exec in perf_event_open()
+misc 29bd050305c timekeeping: Provide internal ktime_t based data
+misc 0f4ca85b743 timekeeping: Use ktime_t based data for ktime_get()
+bpf-core 9a1f76b745f bpf: drop ktime hack
+net-other 25cea1647d5 Missed additions from a4e86d997cb6c New getsockopt option to get socket cookie
+net-other 218b16ef43b Changes that should have been included in 33cf7c90fe2f97 net: add real socket cookies
+misc 82b09264fd3 Add ktime_get_mono_fast_ns to ktime header
+net-other 1bbe3d77e19 Remove duplicate sk_mark from sock.h
+arch-arm f979132826d Partial revert of 46cba759be9abc
+misc 2b48470c53b ci13xxx_udc: Remove trace code
+misc 8ef2ada3af7 Include lockref.h in nsfs.c
+tracing b76c5a03348 bpf_trace: Change trace_event_call to ftrace_event_call
+bpf-core b400d817c95 Rearrange bpf_func_id enum to match upstream
+misc 9bc1235cab0 Another trace_event_call to ftrace_event_call
+tracing 7d177551514 Changes that should have been included in bpf: permit multiple bpf attachments for a single perf event
+net-other 6520ef57ff9 net: rename local_df to ignore_df
+bpf-core 203a6f6233d Rename sk parameter in BPF_CGROUP_RUN_PROG_INET_EGRESS macro to sock
+misc 6f3c2078787 Add strncpy_from_unsafe definition to uaccess.h
+net-sched ec8d775f851 net/sched: act_vlan: Push skb->data to mac_header prior calling skb_vlan_*() functions
+net-other 76b89258768 net: simplify and make pkt_type_ok() available for other users
+net-other dd1845249dc net: Add utility functions to clear rxhash
+net-other 175acd49730 skbuff: rename make_writable to skb_ensure_writable and remove the static modifier
+bpf-core 065d1f9e820 filter: Remove tunnel set and get code
+bpf-core b9be6f209c6 Delete some functions that are introduced in bpf: Fix bpf_redirect to an ipip/ip6tnl dev
+bpf-core ab00f7902a5 filter: A few miscellaneous fixes
+other-arch-tools-samples b0fe0ff9e11 perf: Fix arch_perf_out_copy_user default
+bpf-core 20d2b17818c bpf, events: fix offset in skb copy handler
+tracing 50b683cbe38 trace_event_perf: Replace usage of NOKPROBE_SYMBOL with __kprobes annotation
+misc 88c5225763d Remove a couple unused variables
+arch-arm 6336a5f13b0 ARM: net: fix arm instruction endian-ness in bpf_jit_32.c
+arch-arm c8dc311e383 ARM: net: fix condition for load_order > 0 when translating load instructions.
+bpf-core b1785e8a811 bpf syscall: Replace f_mode checks with checking for aio_read / write presence
+bpf-core ccc35452052 Return 0 in bpf_map_show_fdinfo
+bpf-core dcafeffbf9b BACKPORT: security: bpf: Add LSM hooks for bpf object related syscall
+security be6a64615af UPSTREAM: selinux: bpf: Add selinux check for eBPF syscall operations
+bpf-core ffe86bce36d UPSTREAM: selinux: bpf: Add addtional check for bpf object file receive
+bpf-core 6579fbd70bc bpf: Explicitly memset the bpf_attr structure
+bpf-core 24666a59caf bpf: fix map not being uncharged during map creation failure
+misc 692ab24b139 percpu_ref: implement percpu_ref_is_dying()
+arch-arm 54c63e0d213 ARM: 7928/1: kconfig: select HAVE_EFFICIENT_UNALIGNED_ACCESS for CPUv6+ && MMU
+kernfs-sysfs bc6380d0ec5 Missed cgroup and kernfs changes
+misc e7e911bc492 nsfs: Remove duplicate always_delete_dentry
+net-other 816e3be293a net dst.c: Fix some warnings
+misc 0acc00b7f9f random: always use batched entropy for get_random_u{32,64}
+arch-arm fd6471d9597 REVERTME: drop hacks from bpf_jit_32.c
+arch-arm f78531e9e92 arm: eBPF JIT compiler
+bpf-core 77fb763cf02 bpf: include linux/err.h in linux/bpf.h
+security 4e092e4c9fe security/bpf: fix hooks backport
+cgroup 8c8a9c41115 cgroup: dedup cgroup_on_dfl
+net-other da4a44c1ab4 ipv4: replace residual local_df with ignore_df
+cgroup 178f416641f cgroup: drop CANFORK_START
+net-sched c619bd11aac net/sched: act_ipt: define TCA_ACT_XT
+net-other 8283197c77e net: misc fixes
+arch-arm 4d5f9caa2c2 a6010: update defconfig (scripted)
+cgroup 8a81fadfd34 blkcg, cfq-iosched: use GFP_NOWAIT instead of GFP_ATOMIC for non-critical allocations
+misc 31b484d7600 cfq-iosched: remove @gfp_mask from cfq_find_alloc_queue()
+misc 22a1392011f drop bogus check in file_open_root()
+bpf-core d3503ade331 bpf: allow for mount options to specify permissions
+bpf-core ffbda091724 bpf: Implement show_options
+bpf-core 1a10664c158 bpf: comment why dots in filenames under BPF virtual FS are not allowed
+bpf-core edf50feee2f bpf: implement dummy fops for bpf objects
+misc 40e18e2c30b Revert "nsfs: Remove duplicate always_delete_dentry"
+misc 60bf0927889 Revert "Include lockref.h in nsfs.c"
+misc 40394b9dd25 Revert "take the targets of /proc/*/ns/* symlinks to separate fs"
+bpf-core ebd2ba5ea42 bpf: Add kconfig knob for disabling unpriv bpf by default
+bpf-core 1795b24275f UPSTREAM: bpf: fix rcu annotations in compute_effective_progs()
+bpf-core cb68922819f bpf: Prevent increasing bpf_jit_limit above max
+bpf-core 4437bc40380 UPSTREAM: bpf: bpf_prog_array_alloc() should return a generic non-rcu pointer
+bpf-core cd5e9a5e081 bpf: Fix integer overflow in prealloc_elems_and_freelist()
+bpf-core 34725ab0980 bpf: Add new cgroup attach type to enable sock modifications
+bpf-core dba146597aa bpf: Make sure mac_header was set before using it
+bpf-core 84436f61e56 bpf: fix overflow in prog accounting
+bpf-core f5037271d6a bpf: fix truncated jump targets on heavy expansions
+arch-arm f01ab99dbbf a6010: update defconfig (scripted)
+misc 10b29d3eb01 bpf/Kconfig: unbreak BPF_JIT_ALWAYS_ON
+net-other 314eed0ae7d wireguard: unbreak after eBPF backport
+arch-arm 07beadf141c a6010: update defconfig (scripted)
+cgroup 69996686f1f cfq-iosched: unbreak
+net-other 2faa9e01bd3 HACK: net: ipv4: avoid kernel panic in ip_queue_xmit/__sk_dst_check
+arch-arm 9fd86ef1b19 a6010: update defconfig (scripted)

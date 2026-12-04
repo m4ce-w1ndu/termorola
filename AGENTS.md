@@ -1,0 +1,66 @@
+# AGENTS.md: working on Termorola
+
+Instructions for coding agents (and humans) working in this repository. Read `README.md` for what the
+project is and `patches/kernel/PLAN.md` for the kernel design before changing anything.
+
+## Ground rules
+
+- **Never write to device-unique partitions**: TA, LTALabel, modemst1/2, fsg, DDR, or the bootloader chain
+  (sbl1, aboot, rpm, tz, s1sbl, dbi and their `alt_*`). Only `boot`, `system`, `userdata`, `cache` and
+  `FOTAKernel` (recovery) are ever flashed. Read-only backups live in `backup/` (gitignored, never publish).
+- The phone is a blank test device: flashing, wiping and rebooting it is fine without asking.
+- Pin adb/fastboot to the phone when more than one device may be attached (an emulator often is):
+  `export ANDROID_SERIAL=<phone serial>` (from `adb devices`), and `fastboot -s <serial>`.
+- **Flashing uses the 18.1-built fastboot** (`src/lineage-18.1/out/host/linux-x86/bin/fastboot`).
+  Platform-tools fastboot 37+ hangs on this bootloader (`fetch super`).
+- Prefer `fastboot boot` (RAM only) for kernel testing; flash only when testing the ROM itself.
+- Don't `pkill -f` on strings that also appear in your own command line (it kills your own shell).
+  Use explicit PIDs.
+
+## Environment
+
+- Build host tools run inside the distrobox **`bonsai-build`** (Ubuntu 22.04, OpenJDK 11, `repo` in
+  `~/.local/bin`): `distrobox enter bonsai-build -- bash -c 'cd /mnt/library/Projects/BonsaiROM && ...'`.
+  Scripts strip the `/run/host` prefix distrobox puts on paths; keep using absolute
+  `/mnt/library/...` paths.
+- Kernel toolchain: GCC 4.9 from `src/lineage-18.1/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9`.
+- On-device test binaries: NDK clang, `armv7a-linux-androideabi30-clang`, **dynamically linked**
+  (static NDK bionic aborts on kernels older than 4.14 with `MADV_WIPEONFORK failed`).
+- Googlesource rate-limits syncs (HTTP 429): `scripts/sync.sh` uses `-j4` and retries. Don't raise it.
+
+## Where code lives
+
+| What | Where | Branch |
+|---|---|---|
+| Kernel | `src/kernel-msm8974` (full history; remotes `origin`, `a6010`) | `bonsai` |
+| ROM changes | `src/lineage-<ver>/<project>` | `termorola` |
+| Exported, reviewable patches | `patches/kernel/`, `patches/rom/<ver>/<project>/` | this repo |
+
+Workflow: commit in the working tree, run `scripts/export-patches.sh`, commit the refreshed `patches/` here.
+`src/` is gitignored; this repository versions scripts, manifests, tests, docs and the patch exports.
+
+## Kernel conventions (3.4 backport work)
+
+- Classic BPF is left untouched; eBPF lives beside it (`include/linux/bpf_ebpf.h`). `CONFIG_BPF_JIT`
+  means the **classic** JIT; the eBPF JIT symbol is `CONFIG_BPF_EBPF_JIT` and is never set.
+- 3.4 API gaps go in `include/linux/bpf_compat.h`, one documented shim each. Prefer a shim over editing
+  imported code; when imported code must change, keep the change minimal and explain it.
+- Import donor code **verbatim in its own commit**, then adapt in a separate commit, so every adaptation
+  is reviewable as a diff.
+- Treat new compiler warnings in imported code as bugs until proven otherwise (pointer-type warnings in
+  `hashtab.c` were a real nulls-list bug).
+- Commit messages: `subsys: summary` in kernel style, with a body that explains *why* and how it was tested.
+- Every kernel step must still boot LineageOS 18.1 (`fastboot boot`) and pass `tests/kernel/*`.
+
+## Testing
+
+```sh
+scripts/kernel.sh build && scripts/mkboot.sh <ref boot.img>
+adb reboot bootloader && fastboot boot out/bonsai-boot.img
+adb wait-for-device && adb root
+tests/kernel/cg2-lite.sh                      # cgroup2-lite
+# bpf maps: build tests/kernel/bpf_maps.c with the NDK, push, run (exit code = failures)
+```
+
+Record memory numbers in `baseline/<build>/` (`dumpsys meminfo`, `/proc/meminfo`, `ps -A -o RSS,PID,NAME`)
+when a change could affect RAM use.

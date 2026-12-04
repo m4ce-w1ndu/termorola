@@ -1,0 +1,26 @@
+total 0
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 DDR -> /dev/block/mmcblk0p17
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 FOTAKernel -> /dev/block/mmcblk0p16
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 LTALabel -> /dev/block/mmcblk0p18
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 TA -> /dev/block/mmcblk0p1
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 aboot -> /dev/block/mmcblk0p5
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 alt_aboot -> /dev/block/mmcblk0p11
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 alt_dbi -> /dev/block/mmcblk0p10
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 alt_rpm -> /dev/block/mmcblk0p12
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 alt_s1sbl -> /dev/block/mmcblk0p9
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 alt_sbl1 -> /dev/block/mmcblk0p8
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 alt_tz -> /dev/block/mmcblk0p13
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 apps_log -> /dev/block/mmcblk0p22
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 boot -> /dev/block/mmcblk0p14
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 cache -> /dev/block/mmcblk0p24
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 dbi -> /dev/block/mmcblk0p4
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 fsg -> /dev/block/mmcblk0p21
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 modemst1 -> /dev/block/mmcblk0p19
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 modemst2 -> /dev/block/mmcblk0p20
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 ramdump -> /dev/block/mmcblk0p15
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 rpm -> /dev/block/mmcblk0p6
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 s1sbl -> /dev/block/mmcblk0p3
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 sbl1 -> /dev/block/mmcblk0p2
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 system -> /dev/block/mmcblk0p23
+lrwxrwxrwx 1 root root 20 1970-01-01 01:15 tz -> /dev/block/mmcblk0p7
+lrwxrwxrwx 1 root root 21 1970-01-01 01:15 userdata -> /dev/block/mmcblk0p25

@@ -1,0 +1,6 @@
+/sys/block/zram0/disksize: 536870912
+/sys/block/zram0/comp_algorithm: lzo [lz4] 
+/sys/block/zram0/mem_used_total: 4096
+18432,23040,27648,32256,36864,46080
+(in-kernel LMK present)
+0
