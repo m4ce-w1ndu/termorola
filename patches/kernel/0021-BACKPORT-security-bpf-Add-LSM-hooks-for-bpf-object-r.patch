@@ -1,0 +1,183 @@
+From fa8298ecfa4d0b211e4106cf14ee4c9116fe9c02 Mon Sep 17 00:00:00 2001
+From: Chenbo Feng <fengc@google.com>
+Date: Wed, 18 Oct 2017 13:00:24 -0700
+Subject: [PATCH] BACKPORT: security: bpf: Add LSM hooks for bpf object related
+ syscall
+
+Introduce several LSM hooks for the syscalls that will allow the
+userspace to access to eBPF object such as eBPF programs and eBPF maps.
+The security check is aimed to enforce a per object security protection
+for eBPF object so only processes with the right priviliges can
+read/write to a specific map or use a specific eBPF program. Besides
+that, a general security hook is added before the multiplexer of bpf
+syscall to check the cmd and the attribute used for the command. The
+actual security module can decide which command need to be checked and
+how the cmd should be checked.
+
+Change-Id: I308adce080ef6846bc670bb81986c282a3526a43
+(cherry picked from commit dcafeffbf9b03209cdd7ec83de07f4b731646094)
+
+[Termorola: imported verbatim from the a6010 backport. include/linux/bpf.h
+and kernel/bpf/syscall.c already carry these hunks (imported earlier from
+the donor's later state); the conflicts there were resolved to HEAD.]
+---
+ include/linux/security.h | 33 +++++++++++++++++++++++++++++++++
+ security/capability.c    | 36 ++++++++++++++++++++++++++++++++++++
+ security/security.c      | 32 ++++++++++++++++++++++++++++++++
+ 3 files changed, 101 insertions(+)
+
+diff --git a/include/linux/security.h b/include/linux/security.h
+index 00b776196d6..a7343abd5a5 100644
+--- a/include/linux/security.h
++++ b/include/linux/security.h
+@@ -22,6 +22,7 @@
+ #ifndef __LINUX_SECURITY_H
+ #define __LINUX_SECURITY_H
+ 
++#include <linux/bpf.h>
+ #include <linux/key.h>
+ #include <linux/capability.h>
+ #include <linux/slab.h>
+@@ -1675,6 +1676,38 @@ extern void __init security_fixup_ops(struct security_operations *ops);
+ 
+ 
+ /* Security operations */
++
++#ifdef CONFIG_BPF_SYSCALL
++int security_bpf(int cmd, union bpf_attr *attr, unsigned int size)
++{
++	return security_ops->bpf(cmd, attr, size);
++}
++int security_bpf_map(struct bpf_map *map, fmode_t fmode)
++{
++	return security_ops->bpf_map(map, fmode);
++}
++int security_bpf_prog(struct bpf_prog *prog)
++{
++	return security_ops->bpf_prog(prog);
++}
++int security_bpf_map_alloc(struct bpf_map *map)
++{
++	return security_ops->bpf_map_alloc_security(map);
++}
++int security_bpf_prog_alloc(struct bpf_prog_aux *aux)
++{
++	return security_ops->bpf_prog_alloc_security(aux);
++}
++void security_bpf_map_free(struct bpf_map *map)
++{
++	security_ops->bpf_map_free_security(map);
++}
++void security_bpf_prog_free(struct bpf_prog_aux *aux)
++{
++	security_ops->bpf_prog_free_security(aux);
++}
++#endif /* CONFIG_BPF_SYSCALL */
++
+ int security_binder_set_context_mgr(struct task_struct *mgr);
+ int security_binder_transaction(struct task_struct *from, struct task_struct *to);
+ int security_binder_transfer_binder(struct task_struct *from, struct task_struct *to);
+diff --git a/security/capability.c b/security/capability.c
+index d0a49eeca59..f1442fc8c52 100644
+--- a/security/capability.c
++++ b/security/capability.c
+@@ -12,6 +12,35 @@
+ 
+ #include <linux/security.h>
+ 
++static int cap_bpf(int cmd, union bpf_attr *attr, unsigned int size)
++{
++	return 0;
++}
++
++static int cap_bpf_map(struct bpf_map *map, fmode_t fmode)
++{
++	return 0;
++}
++
++static int cap_bpf_prog(struct bpf_prog *prog)
++{
++	return 0;
++}
++
++static int cap_bpf_map_alloc_security(struct bpf_map *map)
++{
++	return 0;
++}
++
++static void cap_bpf_map_free_security(struct bpf_map *map) {}
++
++static int cap_bpf_prog_alloc_security(struct bpf_prog_aux *aux)
++{
++	return 0;
++}
++
++static void cap_bpf_prog_free_security(struct bpf_prog_aux *aux) {}
++
+ static int cap_binder_set_context_mgr(struct task_struct *mgr)
+ {
+ 	return 0;
+@@ -897,6 +926,13 @@ static void cap_audit_rule_free(void *lsmrule)
+ 
+ void __init security_fixup_ops(struct security_operations *ops)
+ {
++	set_to_cap_if_null(ops, bpf);
++	set_to_cap_if_null(ops, bpf_map);
++	set_to_cap_if_null(ops, bpf_prog);
++	set_to_cap_if_null(ops, bpf_map_alloc_security);
++	set_to_cap_if_null(ops, bpf_map_free_security);
++	set_to_cap_if_null(ops, bpf_prog_alloc_security);
++	set_to_cap_if_null(ops, bpf_prog_free_security);
+ 	set_to_cap_if_null(ops, binder_set_context_mgr);
+ 	set_to_cap_if_null(ops, binder_transaction);
+ 	set_to_cap_if_null(ops, binder_transfer_binder);
+diff --git a/security/security.c b/security/security.c
+index a8bf480b42b..debff4be83d 100644
+--- a/security/security.c
++++ b/security/security.c
+@@ -11,6 +11,7 @@
+  *	(at your option) any later version.
+  */
+ 
++#include <linux/bpf.h>
+ #include <linux/capability.h>
+ #include <linux/module.h>
+ #include <linux/init.h>
+@@ -130,6 +131,37 @@ int __init register_security(struct security_operations *ops)
+ 
+ /* Security operations */
+ 
++#ifdef CONFIG_BPF_SYSCALL
++int security_bpf(int cmd, union bpf_attr *attr, unsigned int size)
++{
++	return security_ops->bpf(cmd, attr, size);
++}
++int security_bpf_map(struct bpf_map *map, fmode_t fmode)
++{
++	return security_ops->bpf_map(map, fmode);
++}
++int security_bpf_prog(struct bpf_prog *prog)
++{
++	return security_ops->bpf_prog(prog);
++}
++int security_bpf_map_alloc(struct bpf_map *map)
++{
++	return security_ops->bpf_map_alloc_security(map);
++}
++int security_bpf_prog_alloc(struct bpf_prog_aux *aux)
++{
++	return security_ops->bpf_prog_alloc_security(aux);
++}
++void security_bpf_map_free(struct bpf_map *map)
++{
++	security_ops->bpf_map_free_security(map);
++}
++void security_bpf_prog_free(struct bpf_prog_aux *aux)
++{
++	security_ops->bpf_prog_free_security(aux);
++}
++#endif /* CONFIG_BPF_SYSCALL */
++
+ int security_binder_set_context_mgr(struct task_struct *mgr)
+ {
+ 	return security_ops->binder_set_context_mgr(mgr);

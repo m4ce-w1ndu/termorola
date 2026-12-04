@@ -136,6 +136,19 @@ int main(void)
 	struct pair p;
 	uint64_t before;
 
+	/*
+	 * Android's netd attaches its programs to the root without
+	 * BPF_F_ALLOW_OVERRIDE whenever the kernel reports >= 4.14 (the default
+	 * CONFIG_UNAME_RELEASE_OVERRIDE), and the hierarchy rules then forbid
+	 * attaching below it. This suite needs a root nobody else owns.
+	 */
+	if (access("/sys/fs/bpf/prog_netd_cgroupskb_egress_stats", F_OK) == 0 ||
+	    access("/sys/fs/bpf/netd_shared", F_OK) == 0) {
+		printf("bpf_cgroup: netd has programs on the root cgroup; this suite needs a boot\n"
+		       "where it does not: scripts/kboot.sh \"\" uname_release=   (reports the real 3.4)\n");
+		return 99;
+	}
+
 	/* fresh tree: T, T/c1 (exists before attach) */
 	rmdir(T "/c1"); rmdir(T "/c2"); rmdir(T);
 	CHECK(mkdir(T, 0755) == 0 && mkdir(T "/c1", 0755) == 0, "mkdir %s/{,c1}\n", T);

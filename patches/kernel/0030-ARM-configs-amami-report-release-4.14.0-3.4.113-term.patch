@@ -1,0 +1,31 @@
+From 56b2ddfb18c53e865cd719b4286aac796d439657 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:24:22 +0100
+Subject: [PATCH] ARM: configs: amami: report release 4.14.0-3.4.113-termorola
+
+With the 4.14 report, LineageOS 18.1 runs its full eBPF networking stack
+on this kernel: bpfloader loads clatd/offload/netd programs, netd attaches
+the cgroup programs and xt_bpf chains, reports 'BPF support level:
+Extended [4.14]', and accounts traffic per uid exactly
+(tests/kernel/android-netd.sh: 3 pings from uid 2000 over lo add 252
+bytes / 3 packets each way). time_in_state.o (optional) still fails: no
+tracepoint program type.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ arch/arm/configs/lineageos_rhine_amami_row_defconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm/configs/lineageos_rhine_amami_row_defconfig b/arch/arm/configs/lineageos_rhine_amami_row_defconfig
+index 14c331e33d2..4f4d0a98649 100644
+--- a/arch/arm/configs/lineageos_rhine_amami_row_defconfig
++++ b/arch/arm/configs/lineageos_rhine_amami_row_defconfig
+@@ -20,6 +20,7 @@ CONFIG_CGROUP_SCHED=y
+ CONFIG_CGROUP2_LITE=y
+ CONFIG_BPF_SYSCALL=y
+ CONFIG_CGROUP_BPF=y
++CONFIG_UNAME_RELEASE_OVERRIDE="4.14.0-3.4.113-termorola"
+ CONFIG_RT_GROUP_SCHED=y
+ CONFIG_NAMESPACES=y
+ # CONFIG_UTS_NS is not set

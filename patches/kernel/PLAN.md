@@ -109,5 +109,23 @@ controllers; the cached-app freezer stays off).
    4b (optional, later): attaching tc programs (`cls_bpf`, `act_bpf`, `clsact` qdisc, 4.5). Android
    handles a failed tc attach by staying on its non-BPF paths (ClatCoordinator.maybeStartBpf,
    tethering offload, netd ingress rate limit), so this is a performance feature, not a blocker.
-5. selinux bpf hooks; uname spoof as 4.14 for bpfloader only
+5. **SELinux bpf hooks, 4.14 version report: DONE** (patches 0021-0030).
+   - LSM hooks + SELinux `bpf` class imported verbatim from a6010 (including its own later fix,
+     0024), adapted in 0026 (security.h <-> bpf.h include cycle). `kernel.unprivileged_bpf_disabled`
+     sysctl imported (the variable existed, the knob did not).
+   - Version report: `CONFIG_UNAME_RELEASE_OVERRIDE="4.14.0-3.4.113-termorola"`, overridable at boot
+     with `uname_release=` (empty = real 3.4). Made system-wide rather than "for bpfloader only":
+     netd (`BpfHandler`: inet_create attach, map-lock test), tethering, clatd and libbpf all gate on
+     `isAtLeastKernelVersion()` themselves, and they must agree with what netbpfload loaded.
+   - Running LineageOS 18.1's real bpfloader against "4.14" found two more gaps, both fixed:
+     the verifier refused unaligned packet loads (clatd/offload `rawip` programs; ARM 3.4 lacks
+     `HAVE_EFFICIENT_UNALIGNED_ACCESS`, 0027), and `bpf_jit_enable`/`bpf_jit_kallsyms` were missing
+     (no JIT here; 15's netbpfload treats a failed write as fatal on >= 4.14, 0028).
+   - Result: 18.1 boots with its full eBPF networking stack on this kernel (netd "BPF support level:
+     Extended [4.14]", xt_bpf chains, exact per-uid accounting; `tests/kernel/android-netd.sh`).
+     Not supported: `tracepoint` programs (time_in_state.o, optional in 18.1 and 22.2: per-uid CPU
+     time stats only).
+   - Two test modes: with the 4.14 report netd owns the root cgroup (attached without
+     `BPF_F_ALLOW_OVERRIDE`, so nothing can attach below it, upstream semantics), so the kernel-only
+     suites need `kboot.sh "" uname_release=`; `android-netd.sh` needs the default.
 6. test with 22.2 userspace

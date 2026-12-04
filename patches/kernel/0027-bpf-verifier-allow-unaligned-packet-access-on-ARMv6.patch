@@ -1,0 +1,68 @@
+From 9f78f06e74ca7d451af88d75a0130b33ae8116b2 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:24:22 +0100
+Subject: [PATCH] bpf: verifier: allow unaligned packet access on ARMv6+
+
+Upstream ARM selects HAVE_EFFICIENT_UNALIGNED_ACCESS for ARMv6+ since
+4.2; 3.4 does not, though it already clears SCTLR.A on those CPUs (so
+LDR/LDRH/STR/STRH work unaligned in hardware; LDRD/LDM are fixed up by
+the alignment trap). Selecting the symbol globally would change unrelated
+3.4 code paths, so add BPF_EFFICIENT_UNALIGNED_ACCESS to bpf_compat.h and
+use it only in check_ptr_alignment().
+
+Without it Android's rawip tc programs are rejected:
+  clatd.o schedcls_ingress_clat_rawip, offload.o ..._tether_rawip$4_14:
+  'misaligned packet access off 2+0+8 size 4' (IPv6 header word loads at
+  NET_IP_ALIGN + 8); clatd.o is critical for netd, so bpfloader exited 2
+  and init rebooted the phone (reason bpfloader-failed).
+
+Tested: LineageOS 18.1's bpfloader (forced to see 4.14) loads every
+clatd/offload/netd program; the 4.14-reporting boot completes, and
+tests/kernel/* pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/bpf_compat.h | 17 +++++++++++++++++
+ kernel/bpf/verifier.c      |  2 +-
+ 2 files changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/include/linux/bpf_compat.h b/include/linux/bpf_compat.h
+index 0bdab60973b..27cd4096315 100644
+--- a/include/linux/bpf_compat.h
++++ b/include/linux/bpf_compat.h
+@@ -173,4 +173,21 @@ static inline int security_bpf_prog_alloc(struct bpf_prog_aux *aux) { return 0;
+ static inline void security_bpf_prog_free(struct bpf_prog_aux *aux) { }
+ #endif
+ 
++/*
++ * Upstream ARM selects HAVE_EFFICIENT_UNALIGNED_ACCESS for ARMv6+ (4.2); 3.4
++ * does not, although it already clears SCTLR.A on those CPUs (see
++ * arch/arm/mm/alignment.c), so LDR/LDRH/STR/STRH handle unaligned addresses
++ * in hardware and LDRD/LDM are fixed up by the alignment trap. The verifier
++ * relies on the symbol to allow unaligned packet access; without it, Android's
++ * rawip tc programs (IPv6 header word loads at NET_IP_ALIGN + 8) are refused.
++ * Selecting the symbol globally would change unrelated 3.4 code, so only the
++ * verifier uses this.
++ */
++#if defined(CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS) || \
++    (defined(CONFIG_ARM) && __LINUX_ARM_ARCH__ >= 6 && defined(CONFIG_ALIGNMENT_TRAP))
++#define BPF_EFFICIENT_UNALIGNED_ACCESS 1
++#else
++#define BPF_EFFICIENT_UNALIGNED_ACCESS 0
++#endif
++
+ #endif /* __LINUX_BPF_COMPAT_H__ */
+diff --git a/kernel/bpf/verifier.c b/kernel/bpf/verifier.c
+index 282896018cd..11b80ec438f 100644
+--- a/kernel/bpf/verifier.c
++++ b/kernel/bpf/verifier.c
+@@ -801,7 +801,7 @@ static int check_ptr_alignment(struct bpf_verifier_env *env,
+ 		}
+ 	}
+ 
+-	if (IS_ENABLED(CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS) && !strict)
++	if (BPF_EFFICIENT_UNALIGNED_ACCESS && !strict)
+ 		/* misaligned access to packet is ok on x86,arm,arm64 */
+ 		return 0;
+ 

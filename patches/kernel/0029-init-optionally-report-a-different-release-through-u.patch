@@ -1,0 +1,96 @@
+From 89f2c662fd0c877419fa1ecd12d392120c218aad Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:24:22 +0100
+Subject: [PATCH] init: optionally report a different release through uname()
+
+Android 15's networking stack (netbpfload, netd, tethering, clatd)
+selects code by kernel version and has nothing for kernels before 4.14:
+programs are gated at 4.14 (cgroupsock, map-locking tests), and below
+4.9 eBPF is not used at all. This 3.4 kernel carries the 4.14 features
+Android needs, so let it say so: CONFIG_UNAME_RELEASE_OVERRIDE (empty by
+default) replaces the release in init_uts_ns, i.e. uname(2) and
+/proc/sys/kernel/osrelease. /proc/version keeps the real banner, and the
+boot log records both. The boot parameter 'uname_release=' replaces the
+configured value; empty reports the real release (used to run the
+kernel-only tests, which need a root cgroup that netd has not taken).
+
+Tested: uname -r reports the override / real release as configured.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ init/Kconfig   | 12 ++++++++++++
+ init/version.c | 30 ++++++++++++++++++++++++++++++
+ 2 files changed, 42 insertions(+)
+
+diff --git a/init/Kconfig b/init/Kconfig
+index dbe24506426..dc9903dd7ab 100644
+--- a/init/Kconfig
++++ b/init/Kconfig
+@@ -203,6 +203,18 @@ config KERNEL_LZO
+ 
+ endchoice
+ 
++config UNAME_RELEASE_OVERRIDE
++	string "Kernel release reported by uname()"
++	default ""
++	help
++	  If not empty, uname() (and /proc/sys/kernel/osrelease) report this
++	  release instead of the real one; /proc/version keeps the real
++	  banner. Termorola: Android 15's networking stack selects its eBPF
++	  programs by kernel version and has none for kernels before 4.14, so
++	  this 3.4 kernel, which carries the needed 4.14 features, reports
++	  4.14. Leave empty unless userspace needs it. The boot parameter
++	  uname_release= replaces this value (empty: report the real one).
++
+ config DEFAULT_HOSTNAME
+ 	string "Default hostname"
+ 	default "(none)"
+diff --git a/init/version.c b/init/version.c
+index 58170f18912..c0e5ca4a1f2 100644
+--- a/init/version.c
++++ b/init/version.c
+@@ -13,6 +13,9 @@
+ #include <generated/utsrelease.h>
+ #include <linux/version.h>
+ #include <linux/proc_fs.h>
++#include <linux/init.h>
++#include <linux/string.h>
++#include <linux/printk.h>
+ 
+ #ifndef CONFIG_KALLSYMS
+ #define version(a) Version_ ## a
+@@ -39,6 +42,33 @@ struct uts_namespace init_uts_ns = {
+ };
+ EXPORT_SYMBOL_GPL(init_uts_ns);
+ 
++/*
++ * Termorola: report a different release through uname() (see
++ * CONFIG_UNAME_RELEASE_OVERRIDE). "uname_release=" on the command line
++ * replaces the configured value; "uname_release=" with nothing after it
++ * reports the real release.
++ */
++static const char *uname_release __initdata = CONFIG_UNAME_RELEASE_OVERRIDE;
++
++static int __init uname_release_setup(char *str)
++{
++	uname_release = str;
++	return 1;
++}
++__setup("uname_release=", uname_release_setup);
++
++static int __init uname_release_override(void)
++{
++	if (uname_release[0]) {
++		strlcpy(init_uts_ns.name.release, uname_release,
++			sizeof(init_uts_ns.name.release));
++		pr_info("uname: reporting release %s (real: %s)\n",
++			init_uts_ns.name.release, UTS_RELEASE);
++	}
++	return 0;
++}
++early_initcall(uname_release_override);
++
+ /* FIXED STRINGS! Don't touch! */
+ const char linux_banner[] =
+ 	"Linux version " UTS_RELEASE " (" LINUX_COMPILE_BY "@"

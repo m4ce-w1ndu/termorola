@@ -1,0 +1,94 @@
+From 2effdb36e96dafd3e3f1cfbd657661eea34f1ca2 Mon Sep 17 00:00:00 2001
+From: Yaroslav Zviezda <acroreiser@gmail.com>
+Date: Sun, 30 Jul 2023 16:32:26 +0300
+Subject: [PATCH] security/bpf: fix hooks backport
+
+(cherry picked from commit 4e092e4c9fe6cf46bfcdec52d42affba1b956983)
+---
+ include/linux/security.h | 45 +++++++++++++++-------------------------
+ security/capability.c    |  2 ++
+ 2 files changed, 19 insertions(+), 28 deletions(-)
+
+diff --git a/include/linux/security.h b/include/linux/security.h
+index a7343abd5a5..2491d4817c8 100644
+--- a/include/linux/security.h
++++ b/include/linux/security.h
+@@ -1666,6 +1666,16 @@ struct security_operations {
+ 				 struct audit_context *actx);
+ 	void (*audit_rule_free) (void *lsmrule);
+ #endif /* CONFIG_AUDIT */
++#ifdef CONFIG_BPF_SYSCALL
++    int (*bpf)(int cmd, union bpf_attr *attr,
++                 unsigned int size);
++    int (*bpf_map)(struct bpf_map *map, fmode_t fmode);
++    int (*bpf_prog)(struct bpf_prog *prog);
++    int (*bpf_map_alloc_security)(struct bpf_map *map);
++    void (*bpf_map_free_security)(struct bpf_map *map);
++    int (*bpf_prog_alloc_security)(struct bpf_prog_aux *aux);
++    void (*bpf_prog_free_security)(struct bpf_prog_aux *aux);
++#endif /* CONFIG_BPF_SYSCALL */
+ };
+ 
+ /* prototypes */
+@@ -1678,34 +1688,13 @@ extern void __init security_fixup_ops(struct security_operations *ops);
+ /* Security operations */
+ 
+ #ifdef CONFIG_BPF_SYSCALL
+-int security_bpf(int cmd, union bpf_attr *attr, unsigned int size)
+-{
+-	return security_ops->bpf(cmd, attr, size);
+-}
+-int security_bpf_map(struct bpf_map *map, fmode_t fmode)
+-{
+-	return security_ops->bpf_map(map, fmode);
+-}
+-int security_bpf_prog(struct bpf_prog *prog)
+-{
+-	return security_ops->bpf_prog(prog);
+-}
+-int security_bpf_map_alloc(struct bpf_map *map)
+-{
+-	return security_ops->bpf_map_alloc_security(map);
+-}
+-int security_bpf_prog_alloc(struct bpf_prog_aux *aux)
+-{
+-	return security_ops->bpf_prog_alloc_security(aux);
+-}
+-void security_bpf_map_free(struct bpf_map *map)
+-{
+-	security_ops->bpf_map_free_security(map);
+-}
+-void security_bpf_prog_free(struct bpf_prog_aux *aux)
+-{
+-	security_ops->bpf_prog_free_security(aux);
+-}
++int security_bpf(int cmd, union bpf_attr *attr, unsigned int size);
++int security_bpf_map(struct bpf_map *map, fmode_t fmode);
++int security_bpf_prog(struct bpf_prog *prog);
++int security_bpf_map_alloc(struct bpf_map *map);
++int security_bpf_prog_alloc(struct bpf_prog_aux *aux);
++void security_bpf_map_free(struct bpf_map *map);
++void security_bpf_prog_free(struct bpf_prog_aux *aux);
+ #endif /* CONFIG_BPF_SYSCALL */
+ 
+ int security_binder_set_context_mgr(struct task_struct *mgr);
+diff --git a/security/capability.c b/security/capability.c
+index f1442fc8c52..357e5c1fcd7 100644
+--- a/security/capability.c
++++ b/security/capability.c
+@@ -926,6 +926,7 @@ static void cap_audit_rule_free(void *lsmrule)
+ 
+ void __init security_fixup_ops(struct security_operations *ops)
+ {
++#ifdef CONFIG_BPF_SYSCALL
+ 	set_to_cap_if_null(ops, bpf);
+ 	set_to_cap_if_null(ops, bpf_map);
+ 	set_to_cap_if_null(ops, bpf_prog);
+@@ -933,6 +934,7 @@ void __init security_fixup_ops(struct security_operations *ops)
+ 	set_to_cap_if_null(ops, bpf_map_free_security);
+ 	set_to_cap_if_null(ops, bpf_prog_alloc_security);
+ 	set_to_cap_if_null(ops, bpf_prog_free_security);
++#endif 
+ 	set_to_cap_if_null(ops, binder_set_context_mgr);
+ 	set_to_cap_if_null(ops, binder_transaction);
+ 	set_to_cap_if_null(ops, binder_transfer_binder);

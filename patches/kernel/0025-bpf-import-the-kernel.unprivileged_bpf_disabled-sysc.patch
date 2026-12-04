@@ -1,0 +1,81 @@
+From 4f4f879aa4661ff83c17754d7dc8fd0efff9c62a Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:19:34 +0100
+Subject: [PATCH] bpf: import the kernel.unprivileged_bpf_disabled sysctl
+ (verbatim)
+
+The kernel/sysctl.c parts of two a6010 commits, as they stand at the tip
+of a6010/lineage-22.2 (the rest of both commits is already in the tree):
+
+  19c14f24f28 bpf: enable non-root eBPF programs
+  ebd2ba5ea42 bpf: Add kconfig knob for disabling unpriv bpf by default
+
+sysctl_unprivileged_bpf_disabled existed but had no sysctl, so unprivileged
+bpf() could not be turned off. Hunks placed by hand (3.4 context differs);
+the text is the donor's.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ kernel/sysctl.c | 34 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+
+diff --git a/kernel/sysctl.c b/kernel/sysctl.c
+index aca2a609ee0..59a3c4cf3d0 100644
+--- a/kernel/sysctl.c
++++ b/kernel/sysctl.c
+@@ -59,6 +59,7 @@
+ #include <linux/oom.h>
+ #include <linux/kmod.h>
+ #include <linux/capability.h>
++#include <linux/bpf.h>
+ #include <linux/binfmts.h>
+ 
+ #include <asm/uaccess.h>
+@@ -206,6 +207,28 @@ static int sysrq_sysctl_handler(ctl_table *table, int write,
+ 
+ #endif
+ 
++#ifdef CONFIG_BPF_SYSCALL
++static int bpf_unpriv_handler(struct ctl_table *table, int write,
++                             void *buffer, size_t *lenp, loff_t *ppos)
++{
++	int ret, unpriv_enable = *(int *)table->data;
++	bool locked_state = unpriv_enable == 1;
++	struct ctl_table tmp = *table;
++
++	if (write && !capable(CAP_SYS_ADMIN))
++		return -EPERM;
++
++	tmp.data = &unpriv_enable;
++	ret = proc_dointvec_minmax(&tmp, write, buffer, lenp, ppos);
++	if (write && !ret) {
++		if (locked_state && unpriv_enable != 1)
++			return -EPERM;
++		*(int *)table->data = unpriv_enable;
++	}
++	return ret;
++}
++#endif
++
+ static struct ctl_table kern_table[];
+ static struct ctl_table vm_table[];
+ static struct ctl_table fs_table[];
+@@ -1023,6 +1046,17 @@ static struct ctl_table kern_table[] = {
+ 		.proc_handler	= proc_dointvec,
+ 	},
+ #endif
++#ifdef CONFIG_BPF_SYSCALL
++	{
++		.procname	= "unprivileged_bpf_disabled",
++		.data		= &sysctl_unprivileged_bpf_disabled,
++		.maxlen		= sizeof(sysctl_unprivileged_bpf_disabled),
++		.mode		= 0644,
++		.proc_handler	= bpf_unpriv_handler,
++		.extra1		= &zero,
++		.extra2		= &two,
++	},
++#endif
+ #ifdef CONFIG_ARM
+ 	{
+ 		.procname	= "boot_reason",

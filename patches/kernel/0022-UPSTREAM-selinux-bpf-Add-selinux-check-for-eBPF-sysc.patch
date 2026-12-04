@@ -1,0 +1,192 @@
+From aab11eb84b1a42bff1824b8a720b64afc4326e80 Mon Sep 17 00:00:00 2001
+From: Chenbo Feng <fengc@google.com>
+Date: Wed, 18 Oct 2017 13:00:25 -0700
+Subject: [PATCH] UPSTREAM: selinux: bpf: Add selinux check for eBPF syscall
+ operations
+
+Implement the actual checks introduced to eBPF related syscalls. This
+implementation use the security field inside bpf object to store a sid that
+identify the bpf object. And when processes try to access the object,
+selinux will check if processes have the right privileges. The creation
+of eBPF object are also checked at the general bpf check hook and new
+cmd introduced to eBPF domain can also be checked there.
+
+Signed-off-by: Chenbo Feng <fengc@google.com>
+Acked-by: Alexei Starovoitov <ast@kernel.org>
+Reviewed-by: James Morris <james.l.morris@oracle.com>
+Signed-off-by: David S. Miller <davem@davemloft.net>
+
+(cherry-pick from net-next: ec27c3568a34c7fe5fcf4ac0a354eda77687f7eb)
+Bug: 30950746
+Change-Id: Ifb0cdd4b7d470223b143646b339ba511ac77c156
+
+Signed-off-by: Chatur27 <jasonbright2709@gmail.com>
+Change-Id: I073b5ebe76a280267289357af2b5d8f3afcaffa4
+(cherry picked from commit be6a64615af31a0f43a0e16b8e944ca0a922f5fe)
+
+[Termorola: imported verbatim from the a6010 backport; context-only
+conflicts in the include list and classmap.h resolved by keeping 3.4's
+entries and adding the new ones.]
+---
+ security/selinux/hooks.c            | 111 +++++++++++++++++++++++++++-
+ security/selinux/include/classmap.h |   1 +
+ security/selinux/include/objsec.h   |   4 +
+ 3 files changed, 115 insertions(+), 1 deletion(-)
+
+diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
+index 6c0b2fafd29..f5aafe81f44 100644
+--- a/security/selinux/hooks.c
++++ b/security/selinux/hooks.c
+@@ -85,6 +85,7 @@
+ #include <linux/shm.h>
+ #include <linux/pft.h>
+ #include <linux/ratelimit.h>
++#include <linux/bpf.h>
+ 
+ #include "avc.h"
+ #include "objsec.h"
+@@ -5828,9 +5829,117 @@ static int selinux_key_getsecurity(struct key *key, char **_buffer)
+ 
+ #endif
+ 
++#ifdef CONFIG_BPF_SYSCALL
++static int selinux_bpf(int cmd, union bpf_attr *attr,
++				     unsigned int size)
++{
++	u32 sid = current_sid();
++	int ret;
++
++	switch (cmd) {
++	case BPF_MAP_CREATE:
++		ret = avc_has_perm(sid, sid, SECCLASS_BPF, BPF__MAP_CREATE,
++				   NULL);
++		break;
++	case BPF_PROG_LOAD:
++		ret = avc_has_perm(sid, sid, SECCLASS_BPF, BPF__PROG_LOAD,
++				   NULL);
++		break;
++	default:
++		ret = 0;
++		break;
++	}
++
++	return ret;
++}
++
++static u32 bpf_map_fmode_to_av(fmode_t fmode)
++{
++	u32 av = 0;
++
++	if (fmode & FMODE_READ)
++		av |= BPF__MAP_READ;
++	if (fmode & FMODE_WRITE)
++		av |= BPF__MAP_WRITE;
++	return av;
++}
++
++static int selinux_bpf_map(struct bpf_map *map, fmode_t fmode)
++{
++	u32 sid = current_sid();
++	struct bpf_security_struct *bpfsec;
++
++	bpfsec = map->security;
++	return avc_has_perm(sid, bpfsec->sid, SECCLASS_BPF,
++			    bpf_map_fmode_to_av(fmode), NULL);
++}
++
++static int selinux_bpf_prog(struct bpf_prog *prog)
++{
++	u32 sid = current_sid();
++	struct bpf_security_struct *bpfsec;
++
++	bpfsec = prog->aux->security;
++	return avc_has_perm(sid, bpfsec->sid, SECCLASS_BPF,
++			    BPF__PROG_RUN, NULL);
++}
++
++static int selinux_bpf_map_alloc(struct bpf_map *map)
++{
++	struct bpf_security_struct *bpfsec;
++
++	bpfsec = kzalloc(sizeof(*bpfsec), GFP_KERNEL);
++	if (!bpfsec)
++		return -ENOMEM;
++
++	bpfsec->sid = current_sid();
++	map->security = bpfsec;
++
++	return 0;
++}
++
++static void selinux_bpf_map_free(struct bpf_map *map)
++{
++	struct bpf_security_struct *bpfsec = map->security;
++
++	map->security = NULL;
++	kfree(bpfsec);
++}
++
++static int selinux_bpf_prog_alloc(struct bpf_prog_aux *aux)
++{
++	struct bpf_security_struct *bpfsec;
++
++	bpfsec = kzalloc(sizeof(*bpfsec), GFP_KERNEL);
++	if (!bpfsec)
++		return -ENOMEM;
++
++	bpfsec->sid = current_sid();
++	aux->security = bpfsec;
++
++	return 0;
++}
++
++static void selinux_bpf_prog_free(struct bpf_prog_aux *aux)
++{
++	struct bpf_security_struct *bpfsec = aux->security;
++
++	aux->security = NULL;
++	kfree(bpfsec);
++}
++#endif
++
+ static struct security_operations selinux_ops = {
+ 	.name =				"selinux",
+-
++#ifdef CONFIG_BPF_SYSCALL
++	.bpf =                          selinux_bpf,
++	.bpf_map =                      selinux_bpf_map,
++	.bpf_prog =                     selinux_bpf_prog,
++	.bpf_map_alloc_security =       selinux_bpf_map_alloc,
++	.bpf_map_free_security =        selinux_bpf_map_free,
++	.bpf_prog_alloc_security =      selinux_bpf_prog_alloc,
++	.bpf_prog_free_security =       selinux_bpf_prog_free,
++#endif
+ 	.binder_set_context_mgr =	selinux_binder_set_context_mgr,
+ 	.binder_transaction =		selinux_binder_transaction,
+ 	.binder_transfer_binder =	selinux_binder_transfer_binder,
+diff --git a/security/selinux/include/classmap.h b/security/selinux/include/classmap.h
+index 20b00fc37cc..6976c065d8e 100644
+--- a/security/selinux/include/classmap.h
++++ b/security/selinux/include/classmap.h
+@@ -152,5 +152,6 @@ struct security_class_mapping secclass_map[] = {
+ 	{ "tun_socket",
+ 	  { COMMON_SOCK_PERMS, NULL } },
+ 	{ "binder", { "impersonate", "call", "set_context_mgr", "transfer", NULL } },
++	{ "bpf", { "map_create", "map_read", "map_write", "prog_load", "prog_run" } },
+ 	{ NULL }
+   };
+diff --git a/security/selinux/include/objsec.h b/security/selinux/include/objsec.h
+index e277dfe2f88..84e1506db42 100644
+--- a/security/selinux/include/objsec.h
++++ b/security/selinux/include/objsec.h
+@@ -118,6 +118,10 @@ struct key_security_struct {
+ 	u32 sid;	/* SID of key */
+ };
+ 
++struct bpf_security_struct {
++	u32 sid;  /*SID of bpf obj creater*/
++};
++
+ extern unsigned int selinux_checkreqprot;
+ 
+ #endif /* _SELINUX_OBJSEC_H_ */

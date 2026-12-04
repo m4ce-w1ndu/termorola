@@ -1,0 +1,73 @@
+From 1894d34141e7c01c83034a1a5dc97ceee30ed4d2 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:24:22 +0100
+Subject: [PATCH] security: bpf: build the imported bpf LSM hooks on 3.4
+
+ - include/linux/security.h: forward-declare union bpf_attr and the bpf
+   structs, as upstream 4.15 does, instead of including <linux/bpf.h>:
+   this tree's bpf.h includes security.h, and with the cycle the hook
+   prototypes saw undeclared struct types (conflicting-types errors in
+   security.c);
+ - bpf_compat.h: the permissive security_bpf*() stubs were placeholders
+   until now; keep them only for !CONFIG_SECURITY, which the imported
+   security.h does not cover.
+
+With CONFIG_SECURITY_SELINUX the bpf() syscall is now mediated by the
+"bpf" class (map_create, map_read, map_write, prog_load, prog_run), and
+bpf fds passed over unix sockets or binder are checked too.
+
+Tested on amami (RAM-boot under LineageOS 18.1, enforcing):
+tests/kernel/bpf_selinux.c: as su, map/prog creation works; after a
+dyntransition to untrusted_app both get EACCES with
+'avc: denied { map_create } ... tclass=bpf permissive=0' (same test on
+the previous kernel: both succeed). Android's own bpfloader/netd run with
+no bpf denials (tests/kernel/android-netd.sh). bpf_maps, bpf_cgroup,
+bpf_xt, cg2-lite pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/bpf_compat.h | 8 ++++----
+ include/linux/security.h   | 9 ++++++++-
+ 2 files changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/include/linux/bpf_compat.h b/include/linux/bpf_compat.h
+index 59bcba63ffb..0bdab60973b 100644
+--- a/include/linux/bpf_compat.h
++++ b/include/linux/bpf_compat.h
+@@ -155,11 +155,11 @@ static inline u64 ktime_get_boot_fast_ns(void)
+ }
+ 
+ /*
+- * 4.15 bpf LSM hooks. Until security/ grows the real hooks (BonsaiROM kernel
+- * step 5: selinux bpf class), everything is permitted here and the bpf()
+- * syscall is only gated by capabilities / unprivileged_bpf_disabled.
++ * 4.15 bpf LSM hooks: with CONFIG_SECURITY they come from security/security.c
++ * (imported from the a6010 backport, SELinux "bpf" class); without it the
++ * imported security.h has no stubs, so provide upstream's permissive ones.
+  */
+-#ifndef CONFIG_SECURITY_BPF_HOOKS
++#ifndef CONFIG_SECURITY
+ struct bpf_map;
+ struct bpf_prog;
+ struct bpf_prog_aux;
+diff --git a/include/linux/security.h b/include/linux/security.h
+index 2491d4817c8..f7a89341fe5 100644
+--- a/include/linux/security.h
++++ b/include/linux/security.h
+@@ -22,7 +22,14 @@
+ #ifndef __LINUX_SECURITY_H
+ #define __LINUX_SECURITY_H
+ 
+-#include <linux/bpf.h>
++/*
++ * Forward declarations as upstream (4.15) has them: including <linux/bpf.h>
++ * here is circular, because this tree's bpf.h includes security.h.
++ */
++union bpf_attr;
++struct bpf_map;
++struct bpf_prog;
++struct bpf_prog_aux;
+ #include <linux/key.h>
+ #include <linux/capability.h>
+ #include <linux/slab.h>

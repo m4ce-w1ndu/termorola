@@ -55,14 +55,25 @@ Workflow: commit in the working tree, run `scripts/export-patches.sh`, commit th
 ## Testing
 
 ```sh
-scripts/kernel.sh build && scripts/kboot.sh   # RAM-boot under 18.1, waits for adb root
-tests/kernel/cg2-lite.sh                      # cgroup2-lite
+scripts/kernel.sh build
+scripts/kboot.sh                    # RAM-boot under 18.1 (kernel reports 4.14), waits for adb root
+tests/kernel/android-netd.sh        # Android's bpfloader + netd running on our eBPF (needs this mode)
+
+scripts/kboot.sh "" uname_release=  # same kernel reporting the real 3.4: netd stays off the root cgroup
+tests/kernel/cg2-lite.sh            # cgroup2-lite
 # C tests: build with the NDK (see Environment), push to /data/local/tmp, run; exit code = failures
 #   tests/kernel/bpf_maps.c     maps, bpffs
 #   tests/kernel/bpf_cgroup.c   cgroup-bpf (hand-assembled programs; uses /sys/fs/cgroup/termorola_t)
 #   tests/kernel/bpf_xt.c       xt_bpf via iptables/ip6tables + tc program loads (adds/removes its own rules)
+#   tests/kernel/bpf_selinux.c  SELinux bpf class (switches itself to untrusted_app; either boot mode)
 #   shared helpers (bpf(2), CHECK, tiny eBPF assembler): tests/kernel/bpf_test.h
 ```
+
+The kernel-only suites need the `uname_release=` boot: with the 4.14 report netd attaches its programs
+to the root cgroup without `BPF_F_ALLOW_OVERRIDE`, which (correctly) forbids attaching below it.
+`bpf_cgroup` detects this and says so. Run every suite in both modes before committing a kernel step.
+
+Without `su` on userdebug builds, `tests/kernel/asuid.c` runs a command as another uid.
 
 Record memory numbers in `baseline/<build>/` (`dumpsys meminfo`, `/proc/meminfo`, `ps -A -o RSS,PID,NAME`)
 when a change could affect RAM use.

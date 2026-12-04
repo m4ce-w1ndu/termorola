@@ -20,7 +20,8 @@ for 2 GB of RAM.
 | Kernel: eBPF core (`bpf()` syscall, maps, bpffs) | done, tested on device |
 | Kernel: cgroup-bpf (CGROUP_SKB/CGROUP_SOCK on cgroup2-lite), socket uid/cookie helpers | done, tested on device |
 | Kernel: xt_bpf (iptables `-m bpf`), tc program types (SCHED_CLS/ACT, load only) | done, tested on device |
-| Kernel: SELinux bpf hooks, version report for netbpfload | next |
+| Kernel: SELinux `bpf` class, reports 4.14; 18.1 runs its full eBPF networking stack on it | done, tested on device |
+| Kernel: test with LineageOS 22.2 userspace (netbpfload, 22.2 BPF programs) | next |
 | Kernel: attaching tc programs (cls_bpf, act_bpf, clsact) | optional, later |
 | LineageOS 22.2 device bring-up | todo (source synced) |
 | Slimming / memory tuning | todo |
@@ -45,7 +46,7 @@ manifests/<branch>/bonsai.xml   local manifest for that Lineage branch (device/k
 patches/kernel/                 kernel patch series (exported from the `bonsai` branch), PLAN.md
 patches/rom/<branch>/<project>/ ROM-side patch series (exported from `termorola` branches)
 scripts/                        sync, build, kernel build, boot image tools, patch export
-tests/kernel/                   on-device kernel tests (cgroup2-lite, bpf maps)
+tests/kernel/                   on-device kernel tests (cgroup2-lite, eBPF, SELinux, Android netd)
 baseline/                       memory/process snapshots to measure slimming against
 src/                            (gitignored) synced Lineage trees and the kernel working tree
 backup/                         (gitignored) device-unique partition backups, never published
@@ -75,8 +76,11 @@ scripts/mkboot.sh <ref boot.img>       # kernel + reference ramdisk -> out/bonsa
 ```
 
 Kernel iteration loop: `scripts/kernel.sh build`, then `scripts/kboot.sh` (repacks with the 18.1 ramdisk,
-`fastboot boot`s it — RAM only, nothing is flashed — and waits for `adb root`), then run the tests in
-`tests/kernel/`.
+`fastboot boot`s it — RAM only, nothing is flashed — waits for `adb root`, and fails if the phone came
+back on another kernel), then run the tests in `tests/kernel/`.
+
+The kernel reports release 4.14 to userspace (Android 15 picks its eBPF code by kernel version). Boot
+with `scripts/kboot.sh "" uname_release=` to report the real 3.4 instead.
 
 ## Flashing (amami, s1 bootloader)
 

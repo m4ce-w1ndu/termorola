@@ -17,7 +17,7 @@ static int fails;
 #define CHECK(cond, ...) do { if (cond) printf("ok   " __VA_ARGS__); \
 	else { fails++; printf("FAIL (errno=%d %s) ", errno, strerror(errno)); printf(__VA_ARGS__); } } while (0)
 
-static long sys_bpf(int cmd, union bpf_attr *attr)
+static inline long sys_bpf(int cmd, union bpf_attr *attr)
 {
 	return syscall(__NR_bpf, cmd, attr, sizeof(*attr));
 }
@@ -38,7 +38,7 @@ static int n;
 /* ---- one u64 array map per test ---- */
 static int map_fd;
 
-static uint64_t mget(uint32_t k)
+static inline uint64_t mget(uint32_t k)
 {
 	uint64_t v = ~0ull;
 	union bpf_attr a; memset(&a, 0, sizeof(a));
@@ -46,7 +46,7 @@ static uint64_t mget(uint32_t k)
 	sys_bpf(BPF_MAP_LOOKUP_ELEM, &a);
 	return v;
 }
-static void mset(uint32_t k, uint64_t v)
+static inline void mset(uint32_t k, uint64_t v)
 {
 	union bpf_attr a; memset(&a, 0, sizeof(a));
 	a.map_fd = map_fd; a.key = (uintptr_t)&k; a.value = (uintptr_t)&v;
@@ -54,7 +54,7 @@ static void mset(uint32_t k, uint64_t v)
 }
 
 /* r0 = &map[idx]; if the lookup fails, return `fail` from the program */
-static void lookup(int idx, int fail)
+static inline void lookup(int idx, int fail)
 {
 	I(BPF_ST | BPF_MEM | BPF_W, BPF_REG_10, 0, -4, idx);
 	I(BPF_LD | BPF_IMM | BPF_DW, BPF_REG_1, BPF_PSEUDO_MAP_FD, 0, map_fd);
@@ -66,19 +66,19 @@ static void lookup(int idx, int fail)
 	MOV_K(BPF_REG_0, fail);
 	EXIT();
 }
-static void count(int idx)		/* map[idx]++ */
+static inline void count(int idx)		/* map[idx]++ */
 {
 	lookup(idx, 1);
 	MOV_K(BPF_REG_1, 1);
 	XADD_DW(BPF_REG_0, BPF_REG_1, 0);
 }
-static void store_r7(int idx)		/* map[idx] = r7 */
+static inline void store_r7(int idx)		/* map[idx] = r7 */
 {
 	lookup(idx, 1);
 	STX_DW(BPF_REG_0, BPF_REG_7, 0);
 }
 /* return map[idx] == 0 ? 1 : 0 */
-static void verdict_unless(int idx)
+static inline void verdict_unless(int idx)
 {
 	lookup(idx, 1);
 	LDX_DW(BPF_REG_1, BPF_REG_0, 0);
@@ -89,7 +89,7 @@ static void verdict_unless(int idx)
 }
 
 static char log_buf[65536];
-static int load(int type, const char *what)
+static inline int load(int type, const char *what)
 {
 	union bpf_attr a; memset(&a, 0, sizeof(a));
 	a.prog_type = type; a.insns = (uintptr_t)P; a.insn_cnt = n;

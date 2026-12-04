@@ -1,0 +1,63 @@
+From eca897802a3e4f1887fc9e982c3680cc4e0f39a4 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:24:22 +0100
+Subject: [PATCH] net: core: accept bpf_jit_enable / bpf_jit_kallsyms without a
+ JIT
+
+This kernel runs eBPF on the interpreter only (classic JIT off, no eBPF
+JIT). Android writes both sysctls (18.1 bpfloader.rc; 15's netbpfload,
+which treats a failed write as fatal on >= 4.14), so with BPF_SYSCALL and
+no CONFIG_BPF_JIT register them backed by dummies: writes succeed and
+change nothing.
+
+Tested: both files exist and accept '1' on amami.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ net/core/sysctl_net_core.c | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/net/core/sysctl_net_core.c b/net/core/sysctl_net_core.c
+index c668505a449..31aeea3968e 100644
+--- a/net/core/sysctl_net_core.c
++++ b/net/core/sysctl_net_core.c
+@@ -90,6 +90,11 @@ static int rps_sock_flow_sysctl(ctl_table *table, int write,
+ }
+ #endif /* CONFIG_RPS */
+ 
++#if !defined(CONFIG_BPF_JIT) && defined(CONFIG_BPF_SYSCALL)
++static int bpf_jit_enable_nojit;
++static int bpf_jit_kallsyms_nojit;
++#endif
++
+ static struct ctl_table net_core_table[] = {
+ #ifdef CONFIG_NET
+ 	{
+@@ -146,6 +151,26 @@ static struct ctl_table net_core_table[] = {
+ 		.mode		= 0644,
+ 		.proc_handler	= proc_dointvec
+ 	},
++#elif defined(CONFIG_BPF_SYSCALL)
++	/*
++	 * Termorola: no BPF JIT here (classic JIT off, no eBPF JIT); everything
++	 * runs on the interpreter. Android's netbpfload (4.14+) treats failing
++	 * to write these as fatal, so accept the writes; they change nothing.
++	 */
++	{
++		.procname	= "bpf_jit_enable",
++		.data		= &bpf_jit_enable_nojit,
++		.maxlen		= sizeof(int),
++		.mode		= 0644,
++		.proc_handler	= proc_dointvec
++	},
++	{
++		.procname	= "bpf_jit_kallsyms",
++		.data		= &bpf_jit_kallsyms_nojit,
++		.maxlen		= sizeof(int),
++		.mode		= 0600,
++		.proc_handler	= proc_dointvec
++	},
+ #endif
+ 	{
+ 		.procname	= "netdev_tstamp_prequeue",
