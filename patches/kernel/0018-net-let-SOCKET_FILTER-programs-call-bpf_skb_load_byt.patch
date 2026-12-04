@@ -1,0 +1,28 @@
+From 600ee70b26b2df342180bbe96f4ad5a44aab95fc Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:00:09 +0100
+Subject: [PATCH] net: let SOCKET_FILTER programs call bpf_skb_load_bytes
+
+Upstream (since 4.1) offers bpf_skb_load_bytes() to socket filters; the
+a6010 code had moved it to CGROUP_SKB only. Restore it: socket filters
+are what xt_bpf runs, and reading packet bytes is their main use.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ net/core/filter_ebpf.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/net/core/filter_ebpf.c b/net/core/filter_ebpf.c
+index d8b7ed40321..77db9d3be12 100644
+--- a/net/core/filter_ebpf.c
++++ b/net/core/filter_ebpf.c
+@@ -242,6 +242,8 @@ static const struct bpf_func_proto *
+ sk_filter_func_proto(enum bpf_func_id func_id)
+ {
+ 	switch (func_id) {
++	case BPF_FUNC_skb_load_bytes:
++		return &bpf_skb_load_bytes_proto;
+ 	case BPF_FUNC_skb_load_bytes_relative:
+ 		return &bpf_skb_load_bytes_relative_proto;
+ 	case BPF_FUNC_map_lookup_elem:

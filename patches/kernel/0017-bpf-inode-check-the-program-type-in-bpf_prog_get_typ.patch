@@ -1,0 +1,37 @@
+From 2ba6fbc9cf5ed9454caaeac3c341e47c538c45a2 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:58:08 +0100
+Subject: [PATCH] bpf: inode: check the program type in
+ bpf_prog_get_type_path()
+
+The imported __get_prog_inode() takes the expected program type but
+never compares it, so bpf_prog_get_type_path() handed out pinned programs
+of any type. xt_bpf (its only user here) would then run, say, a
+CGROUP_SOCK program on an sk_buff with that program's context rewriting:
+out-of-bounds kernel reads and writes. Return -EINVAL on a mismatch, as
+upstream does through bpf_prog_get_ok().
+
+Found by tests/kernel/bpf_xt.c: iptables accepted
+"-m bpf --object-pinned <a pinned CGROUP_SKB program>".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ kernel/bpf/inode.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/kernel/bpf/inode.c b/kernel/bpf/inode.c
+index 78dfd15f02c..0bd7d0d9b6b 100644
+--- a/kernel/bpf/inode.c
++++ b/kernel/bpf/inode.c
+@@ -355,6 +355,10 @@ static struct bpf_prog *__get_prog_inode(struct inode *inode, enum bpf_prog_type
+ 	if (ret < 0)
+ 		return ERR_PTR(ret);
+ 
++	/* the caller asked for a program of this type (upstream: bpf_prog_get_ok) */
++	if (prog->type != type)
++		return ERR_PTR(-EINVAL);
++
+ 	return bpf_prog_inc(prog);
+ }
+ 

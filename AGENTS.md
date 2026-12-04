@@ -60,6 +60,8 @@ tests/kernel/cg2-lite.sh                      # cgroup2-lite
 # C tests: build with the NDK (see Environment), push to /data/local/tmp, run; exit code = failures
 #   tests/kernel/bpf_maps.c     maps, bpffs
 #   tests/kernel/bpf_cgroup.c   cgroup-bpf (hand-assembled programs; uses /sys/fs/cgroup/termorola_t)
+#   tests/kernel/bpf_xt.c       xt_bpf via iptables/ip6tables + tc program loads (adds/removes its own rules)
+#   shared helpers (bpf(2), CHECK, tiny eBPF assembler): tests/kernel/bpf_test.h
 ```
 
 Record memory numbers in `baseline/<build>/` (`dumpsys meminfo`, `/proc/meminfo`, `ps -A -o RSS,PID,NAME`)

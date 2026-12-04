@@ -100,6 +100,14 @@ controllers; the cached-app freezer stays off).
    (`net/core/filter_ebpf.c`), socket cookie (4.5) and uid helpers, hooks in sk_filter,
    ip(6)_finish_output, inet(6)_create. Test `tests/kernel/bpf_cgroup.c`: 42/42 on device.
    Gap vs upstream: removed cgroups don't see attaches made after their rmdir.
-4. xt_bpf rev1 (pinned SOCKET_FILTER programs), act_bpf / cls_bpf with the tc program types
+4. **xt_bpf + tc program types: DONE** (patches 0013-0020): SCHED_CLS / SCHED_ACT program types with
+   the tc helpers Android 15 calls (they must *load*: several clatd/tethering/dscp programs have no
+   kernel-version gate and netbpfload fails on non-optional load errors); `xt_bpf` revisions 0/1 with
+   classic bytecode kept classic (`sk_unattached_filter_create`, 3.6) and pinned/fd eBPF socket
+   filters. Fixed a donor bug: `bpf_prog_get_type_path()` ignored the program type.
+   Test `tests/kernel/bpf_xt.c`: 40/40 on device, through real iptables/ip6tables rules.
+   4b (optional, later): attaching tc programs (`cls_bpf`, `act_bpf`, `clsact` qdisc, 4.5). Android
+   handles a failed tc attach by staying on its non-BPF paths (ClatCoordinator.maybeStartBpf,
+   tethering offload, netd ingress rate limit), so this is a performance feature, not a blocker.
 5. selinux bpf hooks; uname spoof as 4.14 for bpfloader only
 6. test with 22.2 userspace

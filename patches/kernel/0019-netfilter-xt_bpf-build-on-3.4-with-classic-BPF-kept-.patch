@@ -1,0 +1,158 @@
+From 448def2c4fcfe3bd575592c002983bf940b469ba Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:00:09 +0100
+Subject: [PATCH] netfilter: xt_bpf: build on 3.4 with classic BPF kept
+ separate
+
+Upstream xt_bpf translates bytecode filters to eBPF (bpf_prog_create);
+here classic BPF stays classic. So:
+
+ - revision 0, and revision 1 in XT_BPF_MODE_BYTECODE: a classic
+   struct sk_filter from sk_unattached_filter_create(), run with
+   SK_RUN_FILTER (classic JIT when enabled), kept in the kernel-only
+   ->filter pointer of the match info;
+ - revision 1 fd / pinned modes: eBPF SOCKET_FILTER programs, run with
+   bpf_prog_run_save_cb() and released with bpf_prog_put() (the import
+   called bpf_prog_destroy() on them);
+ - PTR_ERR_OR_ZERO (3.13) open-coded;
+ - CONFIG_NETFILTER_XT_MATCH_BPF, header exported for headers_install.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/netfilter/Kbuild |  1 +
+ net/netfilter/Kconfig          | 10 ++++++++++
+ net/netfilter/Makefile         |  1 +
+ net/netfilter/xt_bpf.c         | 33 ++++++++++++++++++++++++++-------
+ 4 files changed, 38 insertions(+), 7 deletions(-)
+
+diff --git a/include/linux/netfilter/Kbuild b/include/linux/netfilter/Kbuild
+index cd0b7900fc1..b2cec3b3d65 100644
+--- a/include/linux/netfilter/Kbuild
++++ b/include/linux/netfilter/Kbuild
+@@ -77,3 +77,4 @@ header-y += xt_tcpmss.h
+ header-y += xt_tcpudp.h
+ header-y += xt_time.h
+ header-y += xt_u32.h
++header-y += xt_bpf.h
+diff --git a/net/netfilter/Kconfig b/net/netfilter/Kconfig
+index 513df4e4cc0..296bc71cd42 100644
+--- a/net/netfilter/Kconfig
++++ b/net/netfilter/Kconfig
+@@ -1271,6 +1271,16 @@ config NETFILTER_XT_MATCH_TIME
+ 	  If you want to compile it as a module, say M here.
+ 	  If unsure, say N.
+ 
++config NETFILTER_XT_MATCH_BPF
++	tristate '"bpf" match support'
++	depends on NETFILTER_ADVANCED && BPF_SYSCALL
++	help
++	  BPF matching applies a classic BPF filter or a pinned / fd eBPF
++	  SOCKET_FILTER program to packets (revisions 0 and 1). Android's netd
++	  uses it for traffic accounting and the uid allow/deny lists.
++
++	  To compile it as a module, choose M here.  If unsure, say N.
++
+ config NETFILTER_XT_MATCH_U32
+ 	tristate '"u32" match support'
+ 	depends on NETFILTER_ADVANCED
+diff --git a/net/netfilter/Makefile b/net/netfilter/Makefile
+index 6e583fe9f58..55b98f6ae37 100644
+--- a/net/netfilter/Makefile
++++ b/net/netfilter/Makefile
+@@ -138,6 +138,7 @@ obj-$(CONFIG_NETFILTER_XT_MATCH_STRING) += xt_string.o
+ obj-$(CONFIG_NETFILTER_XT_MATCH_TCPMSS) += xt_tcpmss.o
+ obj-$(CONFIG_NETFILTER_XT_MATCH_TIME) += xt_time.o
+ obj-$(CONFIG_NETFILTER_XT_MATCH_U32) += xt_u32.o
++obj-$(CONFIG_NETFILTER_XT_MATCH_BPF) += xt_bpf.o
+ 
+ # ipset
+ obj-$(CONFIG_IP_SET) += ipset/
+diff --git a/net/netfilter/xt_bpf.c b/net/netfilter/xt_bpf.c
+index a132f4c5612..710aee91fd3 100644
+--- a/net/netfilter/xt_bpf.c
++++ b/net/netfilter/xt_bpf.c
+@@ -22,22 +22,32 @@ MODULE_LICENSE("GPL");
+ MODULE_ALIAS("ipt_bpf");
+ MODULE_ALIAS("ip6t_bpf");
+ 
++/*
++ * Termorola: classic BPF is not translated to eBPF on this kernel. Bytecode
++ * filters (revision 0, and revision 1 in XT_BPF_MODE_BYTECODE) are classic
++ * struct sk_filter, kept in the kernel-only ->filter pointer of the match
++ * info; fd / pinned filters are eBPF SOCKET_FILTER programs.
++ */
++#define xt_bpf_classic(filter)	((struct sk_filter *)(filter))
++
+ static int __bpf_mt_check_bytecode(struct sock_filter *insns, __u16 len,
+ 				   struct bpf_prog **ret)
+ {
+-	struct sock_fprog_kern program;
++	struct sock_fprog program;
++	struct sk_filter *fp;
+ 
+ 	if (len > XT_BPF_MAX_NUM_INSTR)
+ 		return -EINVAL;
+ 
+ 	program.len = len;
+-	program.filter = insns;
++	program.filter = (struct sock_filter __force __user *)insns;
+ 
+-	if (bpf_prog_create(ret, &program)) {
++	if (sk_unattached_filter_create(&fp, &program)) {
+ 		pr_info("bpf: check failed: parse error\n");
+ 		return -EINVAL;
+ 	}
+ 
++	*ret = (struct bpf_prog *)fp;
+ 	return 0;
+ }
+ 
+@@ -59,7 +69,9 @@ static int __bpf_mt_check_path(const char *path, struct bpf_prog **ret)
+ 		return -EINVAL;
+ 
+ 	*ret = bpf_prog_get_type_path(path, BPF_PROG_TYPE_SOCKET_FILTER);
+-	return PTR_ERR_OR_ZERO(*ret);
++	if (IS_ERR(*ret))
++		return PTR_ERR(*ret);
++	return 0;
+ 
+ }
+ 
+@@ -92,26 +104,33 @@ static bool bpf_mt(const struct sk_buff *skb, struct xt_action_param *par)
+ {
+ 	const struct xt_bpf_info *info = par->matchinfo;
+ 
+-	return BPF_PROG_RUN(info->filter, skb);
++	return SK_RUN_FILTER(xt_bpf_classic(info->filter), skb);
+ }
+ 
+ static bool bpf_mt_v1(const struct sk_buff *skb, struct xt_action_param *par)
+ {
+ 	const struct xt_bpf_info_v1 *info = par->matchinfo;
+ 
++	if (info->mode == XT_BPF_MODE_BYTECODE)
++		return SK_RUN_FILTER(xt_bpf_classic(info->filter), skb);
+ 	return !!bpf_prog_run_save_cb(info->filter, (struct sk_buff *) skb);
+ }
+ 
+ static void bpf_mt_destroy(const struct xt_mtdtor_param *par)
+ {
+ 	const struct xt_bpf_info *info = par->matchinfo;
+-	bpf_prog_destroy(info->filter);
++
++	sk_unattached_filter_destroy(xt_bpf_classic(info->filter));
+ }
+ 
+ static void bpf_mt_destroy_v1(const struct xt_mtdtor_param *par)
+ {
+ 	const struct xt_bpf_info_v1 *info = par->matchinfo;
+-	bpf_prog_destroy(info->filter);
++
++	if (info->mode == XT_BPF_MODE_BYTECODE)
++		sk_unattached_filter_destroy(xt_bpf_classic(info->filter));
++	else
++		bpf_prog_put(info->filter);
+ }
+ 
+ static struct xt_match bpf_mt_reg[] __read_mostly = {

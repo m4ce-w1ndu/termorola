@@ -1,0 +1,88 @@
+From f8d75fe648c099cb1ded2e44d52a34fa60db8f3a Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:53:11 +0100
+Subject: [PATCH] net: filter: add sk_unattached_filter_create/destroy (3.6)
+
+Classic BPF filters that are not attached to a socket, as added in 3.6
+for the team driver and later used by xt_bpf: the same sk_chk_filter()
+validation and JIT compilation as sk_attach_filter(), without socket
+memory accounting. Released through the usual RCU path
+(sk_filter_release). Classic BPF itself is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/filter.h |  3 +++
+ net/core/filter.c      | 45 ++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 48 insertions(+)
+
+diff --git a/include/linux/filter.h b/include/linux/filter.h
+index 6491ad7b0c0..02c388b295f 100644
+--- a/include/linux/filter.h
++++ b/include/linux/filter.h
+@@ -165,6 +165,9 @@ extern int sk_filter(struct sock *sk, struct sk_buff *skb);
+ extern unsigned int sk_run_filter(const struct sk_buff *skb,
+ 				  const struct sock_filter *filter);
+ extern int sk_attach_filter(struct sock_fprog *fprog, struct sock *sk);
++extern int sk_unattached_filter_create(struct sk_filter **pfp,
++				       struct sock_fprog *fprog);
++extern void sk_unattached_filter_destroy(struct sk_filter *fp);
+ extern int sk_detach_filter(struct sock *sk);
+ extern int sk_chk_filter(struct sock_filter *filter, unsigned int flen);
+ 
+diff --git a/net/core/filter.c b/net/core/filter.c
+index d3d2e975591..cbe7b200db1 100644
+--- a/net/core/filter.c
++++ b/net/core/filter.c
+@@ -619,6 +619,51 @@ EXPORT_SYMBOL(sk_filter_release_rcu);
+  * occurs or there is insufficient memory for the filter a negative
+  * errno code is returned. On success the return is zero.
+  */
++/**
++ *	sk_unattached_filter_create - create a classic filter not tied to a socket
++ *	@pfp: the new filter
++ *	@fprog: the filter program, in kernel memory
++ *
++ * Backport of 3.6 (used by xt_bpf). Same checks and JIT as
++ * sk_attach_filter(); release with sk_unattached_filter_destroy().
++ */
++int sk_unattached_filter_create(struct sk_filter **pfp,
++				struct sock_fprog *fprog)
++{
++	unsigned int fsize = sizeof(struct sock_filter) * fprog->len;
++	struct sk_filter *fp;
++	int err;
++
++	if (fprog->filter == NULL)
++		return -EINVAL;
++
++	fp = kmalloc(fsize + sizeof(*fp), GFP_KERNEL);
++	if (!fp)
++		return -ENOMEM;
++	memcpy(fp->insns, fprog->filter, fsize);
++
++	atomic_set(&fp->refcnt, 1);
++	fp->len = fprog->len;
++	fp->bpf_func = sk_run_filter;
++
++	err = sk_chk_filter(fp->insns, fp->len);
++	if (err) {
++		kfree(fp);
++		return err;
++	}
++
++	bpf_jit_compile(fp);
++	*pfp = fp;
++	return 0;
++}
++EXPORT_SYMBOL_GPL(sk_unattached_filter_create);
++
++void sk_unattached_filter_destroy(struct sk_filter *fp)
++{
++	sk_filter_release(fp);
++}
++EXPORT_SYMBOL_GPL(sk_unattached_filter_destroy);
++
+ int sk_attach_filter(struct sock_fprog *fprog, struct sock *sk)
+ {
+ 	struct sk_filter *fp, *old_fp;

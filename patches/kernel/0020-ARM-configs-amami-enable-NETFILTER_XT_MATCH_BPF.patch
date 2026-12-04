@@ -1,0 +1,32 @@
+From 9fe0155e6613cf9b9a5a6188e16d344151e56272 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:00:09 +0100
+Subject: [PATCH] ARM: configs: amami: enable NETFILTER_XT_MATCH_BPF
+
+Tested on amami (RAM-booted under LineageOS 18.1, its iptables 1.8.4):
+tests/kernel/bpf_xt.c 40/40: pinned eBPF filters through iptables and
+ip6tables rules in mangle POSTROUTING (as netd uses them): match / no
+match, socket uid and cookie, __sk_buff len and ifindex, skb_load_bytes;
+classic --bytecode filters, invalid bytecode and wrongly typed pinned
+programs refused; SCHED_CLS / SCHED_ACT programs with direct packet
+read/write and every tc helper Android 15 calls load. bpf_cgroup,
+bpf_maps and cg2-lite still pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ arch/arm/configs/lineageos_rhine_amami_row_defconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm/configs/lineageos_rhine_amami_row_defconfig b/arch/arm/configs/lineageos_rhine_amami_row_defconfig
+index 3ef800b34b7..14c331e33d2 100644
+--- a/arch/arm/configs/lineageos_rhine_amami_row_defconfig
++++ b/arch/arm/configs/lineageos_rhine_amami_row_defconfig
+@@ -216,6 +216,7 @@ CONFIG_NETFILTER_XT_MATCH_SOCKET=y
+ CONFIG_NETFILTER_XT_MATCH_TCPMSS=y
+ CONFIG_NETFILTER_XT_MATCH_TIME=y
+ CONFIG_NETFILTER_XT_MATCH_U32=y
++CONFIG_NETFILTER_XT_MATCH_BPF=y
+ CONFIG_NF_CONNTRACK_IPV4=y
+ CONFIG_IP_NF_IPTABLES=y
+ CONFIG_IP_NF_MATCH_AH=y

@@ -1,0 +1,224 @@
+From f4ade77682d6ef11418cae04ac71e85e152b7e62 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:53:00 +0100
+Subject: [PATCH] netfilter: import xt_bpf from the a6010 backport (verbatim)
+
+Unmodified net/netfilter/xt_bpf.c and include/uapi/linux/netfilter/xt_bpf.h
+from acroreiser/android_kernel_lenovo_a6010 lineage-22.2 (66ae52eb7736); the
+header goes to include/linux/netfilter/ as 3.4 has no uapi split. netd
+matches traffic with "-m bpf --object-pinned" (revision 1, pinned eBPF
+SOCKET_FILTER programs). Not built yet; adapted in the following commits.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/netfilter/xt_bpf.h |  41 +++++++++
+ net/netfilter/xt_bpf.c           | 151 +++++++++++++++++++++++++++++++
+ 2 files changed, 192 insertions(+)
+ create mode 100644 include/linux/netfilter/xt_bpf.h
+ create mode 100644 net/netfilter/xt_bpf.c
+
+diff --git a/include/linux/netfilter/xt_bpf.h b/include/linux/netfilter/xt_bpf.h
+new file mode 100644
+index 00000000000..da161b56c79
+--- /dev/null
++++ b/include/linux/netfilter/xt_bpf.h
+@@ -0,0 +1,41 @@
++#ifndef _XT_BPF_H
++#define _XT_BPF_H
++
++#include <linux/filter.h>
++#include <linux/limits.h>
++#include <linux/types.h>
++
++#define XT_BPF_MAX_NUM_INSTR	64
++#define XT_BPF_PATH_MAX		(XT_BPF_MAX_NUM_INSTR * sizeof(struct sock_filter))
++
++struct bpf_prog;
++
++struct xt_bpf_info {
++	__u16 bpf_program_num_elem;
++	struct sock_filter bpf_program[XT_BPF_MAX_NUM_INSTR];
++
++	/* only used in the kernel */
++	struct bpf_prog *filter __attribute__((aligned(8)));
++};
++
++enum xt_bpf_modes {
++	XT_BPF_MODE_BYTECODE,
++	XT_BPF_MODE_FD_PINNED,
++	XT_BPF_MODE_FD_ELF,
++};
++#define XT_BPF_MODE_PATH_PINNED XT_BPF_MODE_FD_PINNED
++
++struct xt_bpf_info_v1 {
++	__u16 mode;
++	__u16 bpf_program_num_elem;
++	__s32 fd;
++	union {
++		struct sock_filter bpf_program[XT_BPF_MAX_NUM_INSTR];
++		char path[XT_BPF_PATH_MAX];
++	};
++
++	/* only used in the kernel */
++	struct bpf_prog *filter __attribute__((aligned(8)));
++};
++
++#endif /*_XT_BPF_H */
+diff --git a/net/netfilter/xt_bpf.c b/net/netfilter/xt_bpf.c
+new file mode 100644
+index 00000000000..a132f4c5612
+--- /dev/null
++++ b/net/netfilter/xt_bpf.c
+@@ -0,0 +1,151 @@
++/* Xtables module to match packets using a BPF filter.
++ * Copyright 2013 Google Inc.
++ * Written by Willem de Bruijn <willemb@google.com>
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ */
++
++#include <linux/module.h>
++#include <linux/syscalls.h>
++#include <linux/skbuff.h>
++#include <linux/filter.h>
++#include <linux/bpf.h>
++
++#include <linux/netfilter/xt_bpf.h>
++#include <linux/netfilter/x_tables.h>
++
++MODULE_AUTHOR("Willem de Bruijn <willemb@google.com>");
++MODULE_DESCRIPTION("Xtables: BPF filter match");
++MODULE_LICENSE("GPL");
++MODULE_ALIAS("ipt_bpf");
++MODULE_ALIAS("ip6t_bpf");
++
++static int __bpf_mt_check_bytecode(struct sock_filter *insns, __u16 len,
++				   struct bpf_prog **ret)
++{
++	struct sock_fprog_kern program;
++
++	if (len > XT_BPF_MAX_NUM_INSTR)
++		return -EINVAL;
++
++	program.len = len;
++	program.filter = insns;
++
++	if (bpf_prog_create(ret, &program)) {
++		pr_info("bpf: check failed: parse error\n");
++		return -EINVAL;
++	}
++
++	return 0;
++}
++
++static int __bpf_mt_check_fd(int fd, struct bpf_prog **ret)
++{
++	struct bpf_prog *prog;
++
++	prog = bpf_prog_get_type(fd, BPF_PROG_TYPE_SOCKET_FILTER);
++	if (IS_ERR(prog))
++		return PTR_ERR(prog);
++
++	*ret = prog;
++	return 0;
++}
++
++static int __bpf_mt_check_path(const char *path, struct bpf_prog **ret)
++{
++	if (strnlen(path, XT_BPF_PATH_MAX) == XT_BPF_PATH_MAX)
++		return -EINVAL;
++
++	*ret = bpf_prog_get_type_path(path, BPF_PROG_TYPE_SOCKET_FILTER);
++	return PTR_ERR_OR_ZERO(*ret);
++
++}
++
++static int bpf_mt_check(const struct xt_mtchk_param *par)
++{
++	struct xt_bpf_info *info = par->matchinfo;
++
++	return __bpf_mt_check_bytecode(info->bpf_program,
++				       info->bpf_program_num_elem,
++				       &info->filter);
++}
++
++static int bpf_mt_check_v1(const struct xt_mtchk_param *par)
++{
++	struct xt_bpf_info_v1 *info = par->matchinfo;
++
++	if (info->mode == XT_BPF_MODE_BYTECODE)
++		return __bpf_mt_check_bytecode(info->bpf_program,
++					       info->bpf_program_num_elem,
++					       &info->filter);
++	else if (info->mode == XT_BPF_MODE_FD_ELF)
++		return __bpf_mt_check_fd(info->fd, &info->filter);
++	else if (info->mode == XT_BPF_MODE_PATH_PINNED)
++		return __bpf_mt_check_path(info->path, &info->filter);
++	else
++		return -EINVAL;
++}
++
++static bool bpf_mt(const struct sk_buff *skb, struct xt_action_param *par)
++{
++	const struct xt_bpf_info *info = par->matchinfo;
++
++	return BPF_PROG_RUN(info->filter, skb);
++}
++
++static bool bpf_mt_v1(const struct sk_buff *skb, struct xt_action_param *par)
++{
++	const struct xt_bpf_info_v1 *info = par->matchinfo;
++
++	return !!bpf_prog_run_save_cb(info->filter, (struct sk_buff *) skb);
++}
++
++static void bpf_mt_destroy(const struct xt_mtdtor_param *par)
++{
++	const struct xt_bpf_info *info = par->matchinfo;
++	bpf_prog_destroy(info->filter);
++}
++
++static void bpf_mt_destroy_v1(const struct xt_mtdtor_param *par)
++{
++	const struct xt_bpf_info_v1 *info = par->matchinfo;
++	bpf_prog_destroy(info->filter);
++}
++
++static struct xt_match bpf_mt_reg[] __read_mostly = {
++	{
++		.name		= "bpf",
++		.revision	= 0,
++		.family		= NFPROTO_UNSPEC,
++		.checkentry	= bpf_mt_check,
++		.match		= bpf_mt,
++		.destroy	= bpf_mt_destroy,
++		.matchsize	= sizeof(struct xt_bpf_info),
++		.me		= THIS_MODULE,
++	},
++	{
++		.name		= "bpf",
++		.revision	= 1,
++		.family		= NFPROTO_UNSPEC,
++		.checkentry	= bpf_mt_check_v1,
++		.match		= bpf_mt_v1,
++		.destroy	= bpf_mt_destroy_v1,
++		.matchsize	= sizeof(struct xt_bpf_info_v1),
++		.me		= THIS_MODULE,
++	},
++};
++
++static int __init bpf_mt_init(void)
++{
++	return xt_register_matches(bpf_mt_reg, ARRAY_SIZE(bpf_mt_reg));
++}
++
++static void __exit bpf_mt_exit(void)
++{
++	xt_unregister_matches(bpf_mt_reg, ARRAY_SIZE(bpf_mt_reg));
++}
++
++module_init(bpf_mt_init);
++module_exit(bpf_mt_exit);

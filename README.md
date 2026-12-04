@@ -19,8 +19,9 @@ for 2 GB of RAM.
 | Kernel: cgroup v2 for Android 12+ (`CONFIG_CGROUP2_LITE`) | done, tested on device |
 | Kernel: eBPF core (`bpf()` syscall, maps, bpffs) | done, tested on device |
 | Kernel: cgroup-bpf (CGROUP_SKB/CGROUP_SOCK on cgroup2-lite), socket uid/cookie helpers | done, tested on device |
-| Kernel: xt_bpf, act_bpf / tc program types | next |
-| Kernel: SELinux bpf hooks, bpfloader version report | todo |
+| Kernel: xt_bpf (iptables `-m bpf`), tc program types (SCHED_CLS/ACT, load only) | done, tested on device |
+| Kernel: SELinux bpf hooks, version report for netbpfload | next |
+| Kernel: attaching tc programs (cls_bpf, act_bpf, clsact) | optional, later |
 | LineageOS 22.2 device bring-up | todo (source synced) |
 | Slimming / memory tuning | todo |
 

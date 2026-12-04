@@ -1,0 +1,476 @@
+From 3c91cebf503b8c0c630e16b237e9e2fc15569c9d Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:53:00 +0100
+Subject: [PATCH] net: register the SCHED_CLS and SCHED_ACT eBPF program types
+
+Android 15 loads tc programs at boot (clatd, tethering offload, dscp
+policy, netd's ingress accounting); several have no kernel-version gate,
+and netbpfload treats a load failure of a non-optional program as fatal.
+So the program types must exist even though nothing on this kernel can
+attach them yet (no cls_bpf / act_bpf / clsact; Android handles a failed
+tc attach by staying on its non-BPF paths).
+
+Adapting the imported tc helpers:
+ - include/linux/bpf_skb_compat.h: skb_ensure_writable (3.19),
+   skb_at_tc_ingress, __skb_post{pull,push}_rcsum, csum_replace_by_diff,
+   inet_proto_csum_replace_by_diff (4.5), skb_clear_hash/skb_get_hash on
+   rxhash (3.14), dst_tclassid, skb_mac_header_len, skb_pkt_type_ok,
+   skb_transport_header_was_set (NULL test: 3.4 zeroes pointer headers),
+   skb_gso_reset.
+ - sk_buff: __cloned_offset marker for the direct-write prologue. On 3.4
+   cloned is bit 1 of its byte (local_df is bit 0), so CLONED_MASK is
+   1 << 1, not upstream's 1.
+ - TC_ACT_REDIRECT (4.5) for bpf_redirect(); egress redirects keep their
+   own per-cpu recursion counter, as dev.c's is private here.
+ - bpf_skb_change_tail and vlan push/pop are left out (unused by Android;
+   they need the 3.19/4.8 skb grow and vlan APIs), as are tunnel keys,
+   perf output, cgroup classid and skb_under_cgroup.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/bpf_skb_compat.h | 133 ++++++++++++++++++++++
+ include/linux/pkt_cls.h        |   1 +
+ include/linux/skbuff.h         |  10 ++
+ net/core/filter_ebpf.c         | 199 ++++++---------------------------
+ 4 files changed, 179 insertions(+), 164 deletions(-)
+ create mode 100644 include/linux/bpf_skb_compat.h
+
+diff --git a/include/linux/bpf_skb_compat.h b/include/linux/bpf_skb_compat.h
+new file mode 100644
+index 00000000000..fd36e7d82c7
+--- /dev/null
++++ b/include/linux/bpf_skb_compat.h
+@@ -0,0 +1,133 @@
++/*
++ * Termorola: sk_buff / checksum helpers the eBPF tc helpers (taken from a
++ * 3.10 backport tracking ~4.14) expect, on 3.4. Used by net/core/filter_ebpf.c
++ * only. One documented shim each, following the upstream versions.
++ */
++#ifndef __LINUX_BPF_SKB_COMPAT_H__
++#define __LINUX_BPF_SKB_COMPAT_H__
++
++#include <linux/skbuff.h>
++#include <linux/pkt_cls.h>
++#include <linux/if_packet.h>
++#include <net/checksum.h>
++#include <net/dst.h>
++
++/* 3.19: make the first write_len bytes of the linear area private */
++static inline int skb_ensure_writable(struct sk_buff *skb, int write_len)
++{
++	if (!pskb_may_pull(skb, write_len))
++		return -ENOMEM;
++	if (!skb_cloned(skb) || skb_clone_writable(skb, write_len))
++		return 0;
++	return pskb_expand_head(skb, 0, 0, GFP_ATOMIC);
++}
++
++/* 4.5: was this skb seen at tc ingress (vs egress)? */
++static inline bool skb_at_tc_ingress(const struct sk_buff *skb)
++{
++#ifdef CONFIG_NET_CLS_ACT
++	return G_TC_AT(skb->tc_verd) & AT_INGRESS;
++#else
++	return false;
++#endif
++}
++
++/* 4.5: keep CHECKSUM_COMPLETE right around in-place rewrites */
++static inline void __skb_postpull_rcsum(struct sk_buff *skb, const void *start,
++					unsigned int len, unsigned int off)
++{
++	if (skb->ip_summed == CHECKSUM_COMPLETE)
++		skb->csum = csum_block_sub(skb->csum,
++					   csum_partial(start, len, 0), off);
++	else if (skb->ip_summed == CHECKSUM_PARTIAL &&
++		 skb_checksum_start_offset(skb) < 0)
++		skb->ip_summed = CHECKSUM_NONE;
++}
++
++static inline void __skb_postpush_rcsum(struct sk_buff *skb, const void *start,
++					unsigned int len, unsigned int off)
++{
++	if (skb->ip_summed == CHECKSUM_COMPLETE)
++		skb->csum = csum_block_add(skb->csum,
++					   csum_partial(start, len, 0), off);
++}
++
++static inline void skb_postpush_rcsum(struct sk_buff *skb, const void *start,
++				      unsigned int len)
++{
++	__skb_postpush_rcsum(skb, start, len, 0);
++}
++
++/* 3.14 names for the flow hash (rxhash on 3.4) */
++static inline void skb_clear_hash(struct sk_buff *skb)
++{
++	skb->rxhash = 0;
++	skb->l4_rxhash = 0;
++}
++#define skb_get_hash(skb)	skb_get_rxhash(skb)
++
++/* 4.5: fold a precomputed checksum difference into a checksum field */
++static inline void csum_replace_by_diff(__sum16 *sum, __wsum diff)
++{
++	*sum = csum_fold(csum_add(diff, ~csum_unfold(*sum)));
++}
++
++static inline void inet_proto_csum_replace_by_diff(__sum16 *sum,
++						   struct sk_buff *skb,
++						   __wsum diff, bool pseudohdr)
++{
++	if (skb->ip_summed != CHECKSUM_PARTIAL) {
++		*sum = csum_fold(csum_add(diff, ~csum_unfold(*sum)));
++		if (skb->ip_summed == CHECKSUM_COMPLETE && pseudohdr)
++			skb->csum = ~csum_add(diff, ~skb->csum);
++	} else if (pseudohdr) {
++		*sum = ~csum_fold(csum_add(diff, csum_unfold(*sum)));
++	}
++}
++
++/* 4.3: routing realm of the skb's dst */
++static inline u32 dst_tclassid(const struct sk_buff *skb)
++{
++#ifdef CONFIG_IP_ROUTE_CLASSID
++	const struct dst_entry *dst = skb_dst(skb);
++
++	if (dst)
++		return dst->tclassid;
++#endif
++	return 0;
++}
++
++/* 4.?: length of the L2 header */
++static inline u32 skb_mac_header_len(const struct sk_buff *skb)
++{
++	return skb_network_header(skb) - skb_mac_header(skb);
++}
++
++/* 4.6 */
++static inline bool skb_pkt_type_ok(u32 ptype)
++{
++	return ptype <= PACKET_OTHERHOST;
++}
++
++/*
++ * 3.8: 3.4 doesn't mark an unset transport header, but with pointer headers
++ * (32-bit) it starts out NULL from the zeroed skb.
++ */
++static inline bool skb_transport_header_was_set(const struct sk_buff *skb)
++{
++#ifdef NET_SKBUFF_DATA_USES_OFFSET
++	return true;
++#else
++	return skb->transport_header != NULL;
++#endif
++}
++
++/* 4.?: drop GSO metadata */
++static inline void skb_gso_reset(struct sk_buff *skb)
++{
++	skb_shinfo(skb)->gso_size = 0;
++	skb_shinfo(skb)->gso_segs = 0;
++	skb_shinfo(skb)->gso_type = 0;
++}
++
++#endif /* __LINUX_BPF_SKB_COMPAT_H__ */
+diff --git a/include/linux/pkt_cls.h b/include/linux/pkt_cls.h
+index defbde203d0..c8a8d1ad97a 100644
+--- a/include/linux/pkt_cls.h
++++ b/include/linux/pkt_cls.h
+@@ -104,6 +104,7 @@ enum {
+ #define TC_ACT_STOLEN		4
+ #define TC_ACT_QUEUED		5
+ #define TC_ACT_REPEAT		6
++#define TC_ACT_REDIRECT		7	/* 4.5: eBPF bpf_redirect() verdict */
+ #define TC_ACT_JUMP		0x10000000
+ 
+ /* Action type identifiers*/
+diff --git a/include/linux/skbuff.h b/include/linux/skbuff.h
+index 9ff8fec1e20..e3cfab93efe 100644
+--- a/include/linux/skbuff.h
++++ b/include/linux/skbuff.h
+@@ -392,6 +392,14 @@ typedef unsigned char *sk_buff_data_t;
+ #endif
+ #define PKT_TYPE_OFFSET()	offsetof(struct sk_buff, __pkt_type_offset)
+ 
++/* on 3.4 cloned is the second bit of its byte (after local_df) */
++#ifdef __BIG_ENDIAN_BITFIELD
++#define CLONED_MASK	(1 << 6)
++#else
++#define CLONED_MASK	(1 << 1)
++#endif
++#define CLONED_OFFSET()		offsetof(struct sk_buff, __cloned_offset)
++
+ struct sk_buff {
+ 	/* These two members must be first. */
+ 	struct sk_buff		*next;
+@@ -427,6 +435,8 @@ struct sk_buff {
+ 	};
+ 	__u32			priority;
+ 	kmemcheck_bitfield_begin(flags1);
++	/* eBPF tc prologue tests the byte holding cloned (as 4.x) */
++	__u8			__cloned_offset[0];
+ 	__u8			local_df:1,
+ 				cloned:1,
+ 				ip_summed:2,
+diff --git a/net/core/filter_ebpf.c b/net/core/filter_ebpf.c
+index 45f30bce8f3..d8b7ed40321 100644
+--- a/net/core/filter_ebpf.c
++++ b/net/core/filter_ebpf.c
+@@ -55,6 +55,15 @@
+ #include <linux/bpf.h>
+ #include <net/sch_generic.h>
+ #include <net/dst.h>
++#include <linux/bpf_skb_compat.h>
++
++/*
++ * 3.4's xmit_recursion counter is private to net/core/dev.c; bpf_redirect()
++ * to egress keeps its own (same limit as dev_queue_xmit's RECURSION_LIMIT).
++ */
++static DEFINE_PER_CPU(int, bpf_xmit_recursion);
++#define xmit_recursion		bpf_xmit_recursion
++#define XMIT_RECURSION_LIMIT	10
+ 
+ /*
+  * 3.8 classic BPF ancillary ids. Classic BPF on this kernel doesn't offer
+@@ -973,53 +982,6 @@ static const struct bpf_func_proto bpf_set_hash_invalid_proto = {
+ 	.arg1_type	= ARG_PTR_TO_CTX,
+ };
+ 
+-BPF_CALL_3(bpf_skb_vlan_push, struct sk_buff *, skb, __be16, vlan_proto,
+-	   u16, vlan_tci)
+-{
+-	int ret;
+-
+-	if (unlikely(vlan_proto != htons(ETH_P_8021Q) &&
+-		     vlan_proto != htons(ETH_P_8021AD)))
+-		vlan_proto = htons(ETH_P_8021Q);
+-
+-	bpf_push_mac_rcsum(skb);
+-	ret = skb_vlan_push(skb, vlan_proto, vlan_tci);
+-	bpf_pull_mac_rcsum(skb);
+-
+-	bpf_compute_data_end(skb);
+-	return ret;
+-}
+-
+-const struct bpf_func_proto bpf_skb_vlan_push_proto = {
+-	.func           = bpf_skb_vlan_push,
+-	.gpl_only       = false,
+-	.ret_type       = RET_INTEGER,
+-	.arg1_type      = ARG_PTR_TO_CTX,
+-	.arg2_type      = ARG_ANYTHING,
+-	.arg3_type      = ARG_ANYTHING,
+-};
+-EXPORT_SYMBOL_GPL(bpf_skb_vlan_push_proto);
+-
+-BPF_CALL_1(bpf_skb_vlan_pop, struct sk_buff *, skb)
+-{
+-	int ret;
+-
+-	bpf_push_mac_rcsum(skb);
+-	ret = skb_vlan_pop(skb);
+-	bpf_pull_mac_rcsum(skb);
+-
+-	bpf_compute_data_end(skb);
+-	return ret;
+-}
+-
+-const struct bpf_func_proto bpf_skb_vlan_pop_proto = {
+-	.func           = bpf_skb_vlan_pop,
+-	.gpl_only       = false,
+-	.ret_type       = RET_INTEGER,
+-	.arg1_type      = ARG_PTR_TO_CTX,
+-};
+-EXPORT_SYMBOL_GPL(bpf_skb_vlan_pop_proto);
+-
+ static int bpf_skb_generic_push(struct sk_buff *skb, u32 off, u32 len)
+ {
+ 	/* Caller already did skb_cow() with len as headroom,
+@@ -1348,86 +1310,6 @@ static const struct bpf_func_proto bpf_skb_adjust_room_proto = {
+ 	.arg4_type	= ARG_ANYTHING,
+ };
+ 
+-static u32 __bpf_skb_min_len(const struct sk_buff *skb)
+-{
+-	u32 min_len = skb_network_offset(skb);
+-
+-	if (skb_transport_header_was_set(skb))
+-		min_len = skb_transport_offset(skb);
+-	if (skb->ip_summed == CHECKSUM_PARTIAL)
+-		min_len = skb_checksum_start_offset(skb) +
+-			  skb->csum_offset + sizeof(__sum16);
+-	return min_len;
+-}
+-
+-#define BPF_SKB_MAX_LEN SKB_MAX_ALLOC
+-
+-static int bpf_skb_grow_rcsum(struct sk_buff *skb, unsigned int new_len)
+-{
+-	unsigned int old_len = skb->len;
+-	int ret;
+-
+-	ret = __skb_grow_rcsum(skb, new_len);
+-	if (!ret)
+-		memset(skb->data + old_len, 0, new_len - old_len);
+-	return ret;
+-}
+-
+-static int bpf_skb_trim_rcsum(struct sk_buff *skb, unsigned int new_len)
+-{
+-	return __skb_trim_rcsum(skb, new_len);
+-}
+-
+-BPF_CALL_3(bpf_skb_change_tail, struct sk_buff *, skb, u32, new_len,
+-	   u64, flags)
+-{
+-	u32 max_len = BPF_SKB_MAX_LEN;
+-	u32 min_len = __bpf_skb_min_len(skb);
+-	int ret;
+-
+-	if (unlikely(flags || new_len > max_len || new_len < min_len))
+-		return -EINVAL;
+-	if (skb->encapsulation)
+-		return -ENOTSUPP;
+-
+-	/* The basic idea of this helper is that it's performing the
+-	 * needed work to either grow or trim an skb, and eBPF program
+-	 * rewrites the rest via helpers like bpf_skb_store_bytes(),
+-	 * bpf_lX_csum_replace() and others rather than passing a raw
+-	 * buffer here. This one is a slow path helper and intended
+-	 * for replies with control messages.
+-	 *
+-	 * Like in bpf_skb_change_proto(), we want to keep this rather
+-	 * minimal and without protocol specifics so that we are able
+-	 * to separate concerns as in bpf_skb_store_bytes() should only
+-	 * be the one responsible for writing buffers.
+-	 *
+-	 * It's really expected to be a slow path operation here for
+-	 * control message replies, so we're implicitly linearizing,
+-	 * uncloning and drop offloads from the skb by this.
+-	 */
+-	ret = __bpf_try_make_writable(skb, skb->len);
+-	if (!ret) {
+-		if (new_len > skb->len)
+-			ret = bpf_skb_grow_rcsum(skb, new_len);
+-		else if (new_len < skb->len)
+-			ret = bpf_skb_trim_rcsum(skb, new_len);
+-		if (!ret && skb_is_gso(skb))
+-			skb_gso_reset(skb);
+-	}
+-
+-	bpf_compute_data_end(skb);
+-	return ret;
+-}
+-
+-static const struct bpf_func_proto bpf_skb_change_tail_proto = {
+-	.func		= bpf_skb_change_tail,
+-	.gpl_only	= false,
+-	.ret_type	= RET_INTEGER,
+-	.arg1_type	= ARG_PTR_TO_CTX,
+-	.arg2_type	= ARG_ANYTHING,
+-	.arg3_type	= ARG_ANYTHING,
+-};
+ 
+ BPF_CALL_3(bpf_skb_change_head, struct sk_buff *, skb, u32, head_room,
+ 	   u64, flags)
+@@ -1471,12 +1353,9 @@ static const struct bpf_func_proto bpf_skb_change_head_proto = {
+ 
+ bool bpf_helper_changes_skb_data(void *func)
+ {
+-	if (func == bpf_skb_vlan_push ||
+-	    func == bpf_skb_vlan_pop ||
+-	    func == bpf_skb_store_bytes ||
++	if (func == bpf_skb_store_bytes ||
+ 	    func == bpf_skb_change_proto ||
+ 	    func == bpf_skb_change_head ||
+-	    func == bpf_skb_change_tail ||
+ 	    func == bpf_skb_adjust_room ||
+ 	    func == bpf_skb_pull_data ||
+ 	    func == bpf_clone_redirect ||
+@@ -1509,30 +1388,14 @@ tc_cls_act_func_proto(enum bpf_func_id func_id)
+ 		return &bpf_l4_csum_replace_proto;
+ 	case BPF_FUNC_clone_redirect:
+ 		return &bpf_clone_redirect_proto;
+-	case BPF_FUNC_get_cgroup_classid:
+-		return &bpf_get_cgroup_classid_proto;
+-	case BPF_FUNC_skb_vlan_push:
+-		return &bpf_skb_vlan_push_proto;
+-	case BPF_FUNC_skb_vlan_pop:
+-		return &bpf_skb_vlan_pop_proto;
+ 	case BPF_FUNC_skb_change_proto:
+ 		return &bpf_skb_change_proto_proto;
+ 	case BPF_FUNC_skb_change_type:
+ 		return &bpf_skb_change_type_proto;
+ 	case BPF_FUNC_skb_adjust_room:
+ 		return &bpf_skb_adjust_room_proto;
+-	case BPF_FUNC_skb_change_tail:
+-		return &bpf_skb_change_tail_proto;
+ 	case BPF_FUNC_skb_change_head:
+ 		return &bpf_skb_change_head_proto;
+-	case BPF_FUNC_skb_get_tunnel_key:
+-		return &bpf_skb_get_tunnel_key_proto;
+-	case BPF_FUNC_skb_set_tunnel_key:
+-		return bpf_get_skb_set_tunnel_proto(func_id);
+-	case BPF_FUNC_skb_get_tunnel_opt:
+-		return &bpf_skb_get_tunnel_opt_proto;
+-	case BPF_FUNC_skb_set_tunnel_opt:
+-		return bpf_get_skb_set_tunnel_proto(func_id);
+ 	case BPF_FUNC_redirect:
+ 		return &bpf_redirect_proto;
+ 	case BPF_FUNC_get_route_realm:
+@@ -1541,23 +1404,6 @@ tc_cls_act_func_proto(enum bpf_func_id func_id)
+ 		return &bpf_get_hash_recalc_proto;
+ 	case BPF_FUNC_set_hash_invalid:
+ 		return &bpf_set_hash_invalid_proto;
+-	case BPF_FUNC_perf_event_output:
+-		return &bpf_skb_event_output_proto;
+-	case BPF_FUNC_get_smp_processor_id:
+-		return &bpf_get_smp_processor_id_proto;
+-	case BPF_FUNC_skb_under_cgroup:
+-		return &bpf_skb_under_cgroup_proto;
+-	default:
+-		return sk_filter_func_proto(func_id);
+-	}
+-}
+-
+-static const struct bpf_func_proto *
+-xdp_func_proto(enum bpf_func_id func_id)
+-{
+-	switch (func_id) {
+-	case BPF_FUNC_perf_event_output:
+-		return &bpf_xdp_event_output_proto;
+ 	case BPF_FUNC_get_smp_processor_id:
+ 		return &bpf_get_smp_processor_id_proto;
+ 	default:
+@@ -1660,3 +1506,28 @@ static u32 tc_cls_act_convert_ctx_access(enum bpf_access_type type, int dst_reg,
+ 	return insn - insn_buf;
+ }
+ 
++/* Termorola: tc program types (cls_bpf / act_bpf), interpreter only */
++static const struct bpf_verifier_ops tc_cls_act_ops = {
++	.get_func_proto		= tc_cls_act_func_proto,
++	.is_valid_access	= tc_cls_act_is_valid_access,
++	.convert_ctx_access	= tc_cls_act_convert_ctx_access,
++	.gen_prologue		= tc_cls_act_prologue,
++};
++
++static struct bpf_prog_type_list sched_cls_type __read_mostly = {
++	.ops	= &tc_cls_act_ops,
++	.type	= BPF_PROG_TYPE_SCHED_CLS,
++};
++
++static struct bpf_prog_type_list sched_act_type __read_mostly = {
++	.ops	= &tc_cls_act_ops,
++	.type	= BPF_PROG_TYPE_SCHED_ACT,
++};
++
++static int __init register_tc_bpf_ops(void)
++{
++	bpf_register_prog_type(&sched_cls_type);
++	bpf_register_prog_type(&sched_act_type);
++	return 0;
++}
++late_initcall(register_tc_bpf_ops);
