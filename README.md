@@ -21,9 +21,9 @@ for 2 GB of RAM.
 | Kernel: cgroup-bpf (CGROUP_SKB/CGROUP_SOCK on cgroup2-lite), socket uid/cookie helpers | done, tested on device |
 | Kernel: xt_bpf (iptables `-m bpf`), tc program types (SCHED_CLS/ACT, load only) | done, tested on device |
 | Kernel: SELinux `bpf` class, reports 4.14; 18.1 runs its full eBPF networking stack on it | done, tested on device |
-| Kernel: test with LineageOS 22.2 userspace (netbpfload, 22.2 BPF programs) | next |
+| Kernel: Android 15's netbpfload + BPF programs + netd init run on it (OFD locks, renameat2) | done, tested on device |
 | Kernel: attaching tc programs (cls_bpf, act_bpf, clsact) | optional, later |
-| LineageOS 22.2 device bring-up | todo (source synced) |
+| LineageOS 22.2 device bring-up | next (source synced; generic `lineage_gsi_arm` builds) |
 | Slimming / memory tuning | todo |
 
 Details and reasoning: [`patches/kernel/PLAN.md`](patches/kernel/PLAN.md).

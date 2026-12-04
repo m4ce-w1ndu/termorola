@@ -1,0 +1,45 @@
+From 13bccd30427c5367e0ba20b9d7d7f92eb6831de3 Mon Sep 17 00:00:00 2001
+From: Jeff Layton <jlayton@redhat.com>
+Date: Mon, 3 Feb 2014 12:13:09 -0500
+Subject: [PATCH] locks: report l_pid as -1 for FL_FILE_PVT locks
+
+FL_FILE_PVT locks are no longer tied to a particular pid, and are
+instead inheritable by child processes. Report a l_pid of '-1' for
+these sorts of locks since the pid is somewhat meaningless for them.
+
+This precedent comes from FreeBSD. There, POSIX and flock() locks can
+conflict with one another. If fcntl(F_GETLK, ...) returns a lock set
+with flock() then the l_pid member cannot be a process ID because the
+lock is not held by a process as such.
+
+Acked-by: J. Bruce Fields <bfields@fieldses.org>
+Signed-off-by: Jeff Layton <jlayton@redhat.com>
+Change-Id: I7d702fcaaaf8592356926d51b60e53ee217ca747
+Signed-off-by: Kevin F. Haggerty <haggertk@lineageos.org>
+(cherry picked from commit 47983f1b17e08c0e22d931912dbd4f0c9772b70a)
+---
+ fs/locks.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/fs/locks.c b/fs/locks.c
+index 146699b9c97..690706c30a0 100644
+--- a/fs/locks.c
++++ b/fs/locks.c
+@@ -1698,7 +1698,7 @@ EXPORT_SYMBOL_GPL(vfs_test_lock);
+ 
+ static int posix_lock_to_flock(struct flock *flock, struct file_lock *fl)
+ {
+-	flock->l_pid = fl->fl_pid;
++	flock->l_pid = IS_FILE_PVT(fl) ? -1 : fl->fl_pid;
+ #if BITS_PER_LONG == 32
+ 	/*
+ 	 * Make sure we can represent the posix lock via
+@@ -1720,7 +1720,7 @@ static int posix_lock_to_flock(struct flock *flock, struct file_lock *fl)
+ #if BITS_PER_LONG == 32
+ static void posix_lock_to_flock64(struct flock64 *flock, struct file_lock *fl)
+ {
+-	flock->l_pid = fl->fl_pid;
++	flock->l_pid = IS_FILE_PVT(fl) ? -1 : fl->fl_pid;
+ 	flock->l_start = fl->fl_start;
+ 	flock->l_len = fl->fl_end == OFFSET_MAX ? 0 :
+ 		fl->fl_end - fl->fl_start + 1;

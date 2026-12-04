@@ -1,0 +1,143 @@
+From 5d087a82bcd74f66ae5e8d4dac611faa0aefdee9 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:50:56 +0100
+Subject: [PATCH] vfs: add renameat2() with RENAME_NOREPLACE (3.15)
+
+Android 15's netbpfload pins every map and program under a temporary
+name and moves it into place with renameat2(..., RENAME_NOREPLACE); on
+3.4 that is ENOSYS, and the first netd.o map aborts the whole load.
+
+The a6010 backport of 3.15's series threads the flags through
+vfs_rename() and every filesystem's ->rename (sdcardfs, ecryptfs, ...),
+which is a lot of churn on 3.4 for one flag. Upstream since 4.9 checks
+RENAME_NOREPLACE generically in the syscall: after lock_rename() and the
+target lookup, a positive target is -EEXIST, race-free because both
+parents are locked. Do exactly that. RENAME_EXCHANGE / RENAME_WHITEOUT
+need filesystem support and return -EINVAL, as upstream does for a
+filesystem without them. renameat() becomes renameat2(..., 0); ARM
+syscall 382 as upstream.
+
+Tested on amami: tests/kernel/renameat2.c (EEXIST leaves both files,
+plain rename still replaces, EXCHANGE/unknown flags EINVAL, the bpffs
+tmp-pin-then-move pattern across directories); Android 15's netbpfload
+then loads every program it selects for 4.14 and exits 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ arch/arm/include/asm/unistd.h |  1 +
+ arch/arm/kernel/calls.S       |  2 +-
+ fs/namei.c                    | 23 +++++++++++++++++++++--
+ include/linux/fs.h            |  4 ++++
+ include/linux/syscalls.h      |  3 +++
+ 5 files changed, 30 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/include/asm/unistd.h b/arch/arm/include/asm/unistd.h
+index d70e59e9859..7b5b444d922 100644
+--- a/arch/arm/include/asm/unistd.h
++++ b/arch/arm/include/asm/unistd.h
+@@ -404,6 +404,7 @@
+ #define __NR_setns			(__NR_SYSCALL_BASE+375)
+ #define __NR_process_vm_readv		(__NR_SYSCALL_BASE+376)
+ #define __NR_process_vm_writev		(__NR_SYSCALL_BASE+377)
++#define __NR_renameat2			(__NR_SYSCALL_BASE+382)
+ #define __NR_seccomp			(__NR_SYSCALL_BASE+383)
+ #define __NR_getrandom			(__NR_SYSCALL_BASE+384)
+ #define __NR_memfd_create		(__NR_SYSCALL_BASE+385)
+diff --git a/arch/arm/kernel/calls.S b/arch/arm/kernel/calls.S
+index 515e78e2c19..71a16211394 100644
+--- a/arch/arm/kernel/calls.S
++++ b/arch/arm/kernel/calls.S
+@@ -391,7 +391,7 @@
+ 		CALL(sys_ni_syscall)
+ /* 380 */	CALL(sys_ni_syscall)
+ 		CALL(sys_ni_syscall)
+-		CALL(sys_ni_syscall)
++		CALL(sys_renameat2)
+ 		CALL(sys_seccomp)
+ 		CALL(sys_getrandom)
+ /* 385 */	CALL(sys_memfd_create)
+diff --git a/fs/namei.c b/fs/namei.c
+index 3b43b74e74c..f346279ea86 100644
+--- a/fs/namei.c
++++ b/fs/namei.c
+@@ -3981,8 +3981,15 @@ int vfs_rename(struct inode *old_dir, struct dentry *old_dentry,
+ }
+ EXPORT_SYMBOL(vfs_rename);
+ 
+-SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
+-		int, newdfd, const char __user *, newname)
++/*
++ * renameat2 (3.15), RENAME_NOREPLACE only. As upstream does since 4.9, the
++ * flag is handled here, generically: the target is looked up with both parent
++ * directories locked, so "exists -> -EEXIST" cannot race with another rename
++ * or create. RENAME_EXCHANGE / RENAME_WHITEOUT need filesystem support and
++ * get -EINVAL, which upstream also returns where a filesystem lacks them.
++ */
++SYSCALL_DEFINE5(renameat2, int, olddfd, const char __user *, oldname,
++		int, newdfd, const char __user *, newname, unsigned int, flags)
+ {
+ 	struct dentry *old_dir, *new_dir;
+ 	struct dentry *old_dentry, *new_dentry;
+@@ -3992,6 +3999,9 @@ SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
+ 	struct filename *to;
+ 	int error;
+ 
++	if (flags & ~RENAME_NOREPLACE)
++		return -EINVAL;
++
+ 	from = user_path_parent(olddfd, oldname, &oldnd);
+ 	if (IS_ERR(from)) {
+ 		error = PTR_ERR(from);
+@@ -4055,6 +4065,9 @@ SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
+ 	error = -ENOTEMPTY;
+ 	if (new_dentry == trap)
+ 		goto exit5;
++	error = -EEXIST;
++	if ((flags & RENAME_NOREPLACE) && new_dentry->d_inode)
++		goto exit5;
+ 
+ 	error = security_path_rename(&oldnd.path, old_dentry,
+ 				     &newnd.path, new_dentry);
+@@ -4079,6 +4092,12 @@ exit:
+ 	return error;
+ }
+ 
++SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
++		int, newdfd, const char __user *, newname)
++{
++	return sys_renameat2(olddfd, oldname, newdfd, newname, 0);
++}
++
+ SYSCALL_DEFINE2(rename, const char __user *, oldname, const char __user *, newname)
+ {
+ 	return sys_renameat(AT_FDCWD, oldname, AT_FDCWD, newname);
+diff --git a/include/linux/fs.h b/include/linux/fs.h
+index 730718f4e2c..591368d878d 100644
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -36,6 +36,10 @@
+ #define SEEK_HOLE	4	/* seek to the next hole */
+ #define SEEK_MAX	SEEK_HOLE
+ 
++#define RENAME_NOREPLACE	(1 << 0)	/* Don't overwrite target */
++#define RENAME_EXCHANGE		(1 << 1)	/* Exchange source and dest */
++#define RENAME_WHITEOUT		(1 << 2)	/* Whiteout source */
++
+ struct fstrim_range {
+ 	__u64 start;
+ 	__u64 len;
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index bfcb5371aa2..59d81c4f0df 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -764,6 +764,9 @@ asmlinkage long sys_symlinkat(const char __user * oldname,
+ 			      int newdfd, const char __user * newname);
+ asmlinkage long sys_linkat(int olddfd, const char __user *oldname,
+ 			   int newdfd, const char __user *newname, int flags);
++asmlinkage long sys_renameat2(int olddfd, const char __user *oldname,
++			      int newdfd, const char __user *newname,
++			      unsigned int flags);
+ asmlinkage long sys_renameat(int olddfd, const char __user * oldname,
+ 			     int newdfd, const char __user * newname);
+ asmlinkage long sys_futimesat(int dfd, const char __user *filename,

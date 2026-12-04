@@ -66,6 +66,8 @@ tests/kernel/cg2-lite.sh            # cgroup2-lite
 #   tests/kernel/bpf_cgroup.c   cgroup-bpf (hand-assembled programs; uses /sys/fs/cgroup/termorola_t)
 #   tests/kernel/bpf_xt.c       xt_bpf via iptables/ip6tables + tc program loads (adds/removes its own rules)
 #   tests/kernel/bpf_selinux.c  SELinux bpf class (switches itself to untrusted_app; either boot mode)
+#   tests/kernel/ofd_locks.c    F_OFD_* locks incl. 22.2's mapLockTest() sequence (either mode)
+#   tests/kernel/renameat2.c    renameat2 RENAME_NOREPLACE, also on bpffs (either mode)
 #   shared helpers (bpf(2), CHECK, tiny eBPF assembler): tests/kernel/bpf_test.h
 ```
 
@@ -74,6 +76,15 @@ to the root cgroup without `BPF_F_ALLOW_OVERRIDE`, which (correctly) forbids att
 `bpf_cgroup` detects this and says so. Run every suite in both modes before committing a kernel step.
 
 Without `su` on userdebug builds, `tests/kernel/asuid.c` runs a command as another uid.
+
+Android 15 userspace check (real 22.2 binaries on the 18.1 system, RAM boot only):
+
+```sh
+distrobox enter bonsai-build -- tests/kernel/android15/build-modules.sh   # netbpfload + BPF .o (~4 min)
+scripts/kboot.sh "" uname_release=
+NBL_UNAME=4.14.0 tests/kernel/android15/netbpfload.sh   # 22.2 netbpfload must exit 0
+# then build tests/kernel/android15/netd22.c like the C tests and run it: 22.2 netd init + accounting
+```
 
 Record memory numbers in `baseline/<build>/` (`dumpsys meminfo`, `/proc/meminfo`, `ps -A -o RSS,PID,NAME`)
 when a change could affect RAM use.

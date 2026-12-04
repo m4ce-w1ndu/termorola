@@ -128,4 +128,19 @@ controllers; the cached-app freezer stays off).
    - Two test modes: with the 4.14 report netd owns the root cgroup (attached without
      `BPF_F_ALLOW_OVERRIDE`, so nothing can attach below it, upstream semantics), so the kernel-only
      suites need `kboot.sh "" uname_release=`; `android-netd.sh` needs the default.
-6. test with 22.2 userspace
+6. **Android 15 userspace on this kernel: DONE** (patches 0031-0039). The real 22.2 netbpfload and
+   BPF objects (built for `lineage_gsi_arm`, `tests/kernel/android15/build-modules.sh`) run on the
+   18.1 test system (`android15/netbpfload.sh`: bind-mounted over the Tethering apex, preload shim
+   for API level 35). Two more missing 3.15 syscalls surfaced, both fatal in Android 15:
+   - **OFD locks** (`F_OFD_SETLK`): `bpfLock()` locks byte <map id> of every map fd netd,
+     system_server and the network stack open read-write; netd's `mapLockTest()` aborts without
+     them. Jeff Layton's series imported from a6010 (0031-0037) plus the close race fix (0038).
+   - **`renameat2(RENAME_NOREPLACE)`**: netbpfload pins under a tmp name and moves it into place.
+     Own backport, NOREPLACE only, checked in the syscall as upstream does since 4.9 (0039).
+   Result: netbpfload v0.46 (API 35, "4.14") loads every program it selects (19 programs, 34 maps,
+   `mainline_done`), exit 0; only 5.4+/5.8+/5.15+ variants are skipped by design. Emulating
+   22.2 netd's init (`android15/netd22.c`): cgroup attach, xt_bpf program access, mapLockTest,
+   BpfMap RW opens, and the real 22.2 programs count uid traffic exactly.
+7. Next: LineageOS 22.2 device bring-up for amami (device/kernel trees, HAL forward ports,
+   sepolicy, cgroups.json), then boot real 22.2. Kernel items that may still surface there:
+   tc attach (4b), tracepoint programs (time_in_state), `uprobestats` (optional).

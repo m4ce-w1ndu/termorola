@@ -1,0 +1,104 @@
+From 6b9cd84635cccac77defa9959153a5ae8ef81f78 Mon Sep 17 00:00:00 2001
+From: Jeff Layton <jlayton@redhat.com>
+Date: Mon, 3 Feb 2014 12:13:09 -0500
+Subject: [PATCH] locks: pass the cmd value to fcntl_getlk/getlk64
+
+Once we introduce file private locks, we'll need to know what cmd value
+was used, as that affects the ownership and whether a conflict would
+arise.
+
+Signed-off-by: Jeff Layton <jlayton@redhat.com>
+Change-Id: Iaeb8233ae25bde5ef0049118ff94e4a9e0f02214
+Signed-off-by: Kevin F. Haggerty <haggertk@lineageos.org>
+(cherry picked from commit dd0ce93e6b90768db463874fd6b0a2bdd3dea5d2)
+
+[Termorola: imported from the a6010 backport; context-only conflict (3.4 names the file filp, not f.file)]
+---
+ fs/fcntl.c         |  4 ++--
+ fs/locks.c         |  4 ++--
+ include/linux/fs.h | 10 ++++++----
+ 3 files changed, 10 insertions(+), 8 deletions(-)
+
+diff --git a/fs/fcntl.c b/fs/fcntl.c
+index 281c0da783e..6ff508ab342 100644
+--- a/fs/fcntl.c
++++ b/fs/fcntl.c
+@@ -370,7 +370,7 @@ static long do_fcntl(int fd, unsigned int cmd, unsigned long arg,
+ 		err = setfl(fd, filp, arg);
+ 		break;
+ 	case F_GETLK:
+-		err = fcntl_getlk(filp, (struct flock __user *) arg);
++		err = fcntl_getlk(filp, cmd, (struct flock __user *) arg);
+ 		break;
+ 	case F_SETLK:
+ 	case F_SETLKW:
+@@ -496,7 +496,7 @@ SYSCALL_DEFINE3(fcntl64, unsigned int, fd, unsigned int, cmd,
+ 	
+ 	switch (cmd) {
+ 		case F_GETLK64:
+-			err = fcntl_getlk64(filp, (struct flock64 __user *) arg);
++			err = fcntl_getlk64(filp, cmd, (struct flock64 __user *) arg);
+ 			break;
+ 		case F_SETLK64:
+ 		case F_SETLKW64:
+diff --git a/fs/locks.c b/fs/locks.c
+index 690706c30a0..ca3d75cec03 100644
+--- a/fs/locks.c
++++ b/fs/locks.c
+@@ -1732,7 +1732,7 @@ static void posix_lock_to_flock64(struct flock64 *flock, struct file_lock *fl)
+ /* Report the first existing lock that would conflict with l.
+  * This implements the F_GETLK command of fcntl().
+  */
+-int fcntl_getlk(struct file *filp, struct flock __user *l)
++int fcntl_getlk(struct file *filp, unsigned int cmd, struct flock __user *l)
+ {
+ 	struct file_lock file_lock;
+ 	struct flock flock;
+@@ -1917,7 +1917,7 @@ out:
+ /* Report the first existing lock that would conflict with l.
+  * This implements the F_GETLK command of fcntl().
+  */
+-int fcntl_getlk64(struct file *filp, struct flock64 __user *l)
++int fcntl_getlk64(struct file *filp, unsigned int cmd, struct flock64 __user *l)
+ {
+ 	struct file_lock file_lock;
+ 	struct flock64 flock;
+diff --git a/include/linux/fs.h b/include/linux/fs.h
+index 0b1322215a8..768ca64b72a 100644
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -1213,12 +1213,12 @@ struct file_lock {
+ extern void send_sigio(struct fown_struct *fown, int fd, int band);
+ 
+ #ifdef CONFIG_FILE_LOCKING
+-extern int fcntl_getlk(struct file *, struct flock __user *);
++extern int fcntl_getlk(struct file *, unsigned int, struct flock __user *);
+ extern int fcntl_setlk(unsigned int, struct file *, unsigned int,
+ 			struct flock __user *);
+ 
+ #if BITS_PER_LONG == 32
+-extern int fcntl_getlk64(struct file *, struct flock64 __user *);
++extern int fcntl_getlk64(struct file *, unsigned int, struct flock64 __user *);
+ extern int fcntl_setlk64(unsigned int, struct file *, unsigned int,
+ 			struct flock64 __user *);
+ #endif
+@@ -1254,7 +1254,8 @@ extern void locks_delete_block(struct file_lock *waiter);
+ extern void lock_flocks(void);
+ extern void unlock_flocks(void);
+ #else /* !CONFIG_FILE_LOCKING */
+-static inline int fcntl_getlk(struct file *file, struct flock __user *user)
++static inline int fcntl_getlk(struct file *file, unsigned int cmd,
++			      struct flock __user *user)
+ {
+ 	return -EINVAL;
+ }
+@@ -1266,7 +1267,8 @@ static inline int fcntl_setlk(unsigned int fd, struct file *file,
+ }
+ 
+ #if BITS_PER_LONG == 32
+-static inline int fcntl_getlk64(struct file *file, struct flock64 __user *user)
++static inline int fcntl_getlk64(struct file *file, unsigned int cmd,
++				struct flock64 __user *user)
+ {
+ 	return -EINVAL;
+ }

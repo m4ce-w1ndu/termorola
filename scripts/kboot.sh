@@ -13,6 +13,7 @@ SERIAL=${ANDROID_SERIAL:-$(adb get-serialno)}
 
 "$ROOT/scripts/mkboot.sh" "$REF" "${2:-}" >/dev/null
 WANT=$(sed -n 's/^#define UTS_VERSION "\(.*\)"$/\1/p' "$ROOT/src/kernel-out/include/generated/compile.h")
+adb shell sync 2>/dev/null || true   # pushed files may still be in the page cache
 adb reboot bootloader
 for _ in $(seq 1 30); do "$FASTBOOT" devices | grep -q "$SERIAL" && break; sleep 2; done
 "$FASTBOOT" -s "$SERIAL" boot "$ROOT/out/bonsai-boot.img"

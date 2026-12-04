@@ -1,0 +1,69 @@
+From 5a63814bceba072996df8218ff61166de28a5302 Mon Sep 17 00:00:00 2001
+From: Jeff Layton <jlayton@redhat.com>
+Date: Mon, 3 Feb 2014 12:13:08 -0500
+Subject: [PATCH] locks: rename locks_remove_flock to locks_remove_file
+
+This function currently removes leases in addition to flock locks and in
+a later patch we'll have it deal with file-private locks too. Rename it
+to locks_remove_file to indicate that it removes locks that are
+associated with a particular struct file, and not just flock locks.
+
+Acked-by: J. Bruce Fields <bfields@fieldses.org>
+Signed-off-by: Jeff Layton <jlayton@redhat.com>
+Change-Id: I1289cfbc02eb778532e984a29adffb02a9370cc1
+Signed-off-by: Kevin F. Haggerty <haggertk@lineageos.org>
+(cherry picked from commit e65be82f327465a5e2432650777579ca8ee0f683)
+---
+ fs/file_table.c    | 2 +-
+ fs/locks.c         | 2 +-
+ include/linux/fs.h | 4 ++--
+ 3 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/fs/file_table.c b/fs/file_table.c
+index 706db4c8548..f5b57b804bf 100644
+--- a/fs/file_table.c
++++ b/fs/file_table.c
+@@ -232,7 +232,7 @@ static void __fput(struct file *file)
+ 	 * in the file cleanup chain.
+ 	 */
+ 	eventpoll_release(file);
+-	locks_remove_flock(file);
++	locks_remove_file(file);
+ 
+ 	if (unlikely(file->f_flags & FASYNC)) {
+ 		if (file->f_op && file->f_op->fasync)
+diff --git a/fs/locks.c b/fs/locks.c
+index d4f1d89d9bc..224f443a6b4 100644
+--- a/fs/locks.c
++++ b/fs/locks.c
+@@ -2064,7 +2064,7 @@ EXPORT_SYMBOL(locks_remove_posix);
+ /*
+  * This function is called on the last close of an open file.
+  */
+-void locks_remove_flock(struct file *filp)
++void locks_remove_file(struct file *filp)
+ {
+ 	struct inode * inode = filp->f_path.dentry->d_inode;
+ 	struct file_lock *fl;
+diff --git a/include/linux/fs.h b/include/linux/fs.h
+index 86009a424f9..03a6e459ec2 100644
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -1232,7 +1232,7 @@ extern struct file_lock * locks_alloc_lock(void);
+ extern void locks_copy_lock(struct file_lock *, struct file_lock *);
+ extern void __locks_copy_lock(struct file_lock *, const struct file_lock *);
+ extern void locks_remove_posix(struct file *, fl_owner_t);
+-extern void locks_remove_flock(struct file *);
++extern void locks_remove_file(struct file *);
+ extern void locks_release_private(struct file_lock *);
+ extern void posix_test_lock(struct file *, struct file_lock *);
+ extern int posix_lock_file(struct file *, struct file_lock *, struct file_lock *);
+@@ -1306,7 +1306,7 @@ static inline void locks_remove_posix(struct file *filp, fl_owner_t owner)
+ 	return;
+ }
+ 
+-static inline void locks_remove_flock(struct file *filp)
++static inline void locks_remove_file(struct file *filp)
+ {
+ 	return;
+ }
