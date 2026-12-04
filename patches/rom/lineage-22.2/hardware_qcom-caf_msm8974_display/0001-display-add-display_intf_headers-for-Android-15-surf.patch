@@ -1,0 +1,38 @@
+From 9cc0d1815b39d6019bd80d4ac159d58a3dd0994e Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:04:12 +0100
+Subject: [PATCH] display: add display_intf_headers for Android 15
+ surfaceflinger
+
+LineageOS 22.2's surfaceflinger references display_intf_headers in the
+QCOM display namespace on every QCOM board; it only uses the headers on
+UM families. Provide the module from the msm8974 gralloc and qdutils
+headers so the build graph resolves.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ Android.bp | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+ create mode 100644 Android.bp
+
+diff --git a/Android.bp b/Android.bp
+new file mode 100644
+index 0000000..d9c4c8a
+--- /dev/null
++++ b/Android.bp
+@@ -0,0 +1,14 @@
++// Termorola: LineageOS 22.2's surfaceflinger depends on
++// "//<QCOM_SOONG_NAMESPACE>/display:display_intf_headers" for every QCOM board.
++// It only includes them under QCOM_UM_FAMILY (not msm8974), so this just has to
++// exist; export the msm8974 gralloc/qdutils headers like the UM trees do.
++cc_library_headers {
++    name: "display_intf_headers",
++    vendor_available: true,
++    export_include_dirs: [
++        "libgralloc",
++        "libqdutils",
++    ],
++    header_libs: ["libhardware_headers"],
++    export_header_lib_headers: ["libhardware_headers"],
++}

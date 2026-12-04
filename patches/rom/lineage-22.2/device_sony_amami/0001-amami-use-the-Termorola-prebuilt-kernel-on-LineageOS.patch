@@ -1,0 +1,34 @@
+From abf4811beb0c2f6231a6d2950f30fe8b0e598098 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:01:19 +0100
+Subject: [PATCH] amami: use the Termorola prebuilt kernel on LineageOS 22.2
+
+22.2 has no GCC toolchain for the 3.4 kernel. Use the zImage and dt.img
+built from the Termorola kernel tree (scripts/kernel.sh prebuilt), and keep
+the source at kernel/sony/msm8974 for the generated uapi headers.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ BoardConfig.mk | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index a1f154d..ddb515c 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -28,6 +28,14 @@ BOARD_BLUETOOTH_BDROID_BUILDCFG_INCLUDE_DIR := device/sony/amami/bluetooth
+ # Kernel properties
+ TARGET_KERNEL_CONFIG := lineageos_rhine_amami_row_defconfig
+ 
++# Termorola: the kernel is the 3.4 tree with the Android 15 backports
++# (src/kernel-msm8974, branch bonsai), built with GCC 4.9 outside this tree
++# (22.2 ships no GCC) and dropped in by scripts/kernel.sh prebuilt. The source
++# stays in kernel/sony/msm8974 for Lineage's generated uapi headers.
++TARGET_FORCE_PREBUILT_KERNEL := true
++TARGET_PREBUILT_KERNEL := kernel/sony/termorola-prebuilt/zImage
++BOARD_KERNEL_PREBUILT_DT := kernel/sony/termorola-prebuilt/dt.img
++
+ # Partition information
+ BOARD_VOLD_MAX_PARTITIONS := 26
+ 

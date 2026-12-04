@@ -1,0 +1,48 @@
+From 7b6c88f6457a3bf0a86929596c0c90c4db3a0bf1 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:03:07 +0100
+Subject: [PATCH] rhine: build on LineageOS 22.2
+
+- 22.2 dropped product_launched_with_*.mk: set PRODUCT_SHIPPING_API_LEVEL
+  (18, Android 4.3) directly.
+- Drop lineage.dependencies: the Termorola local manifest provides the
+  dependencies, and the file was not valid JSON for roomservice.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ lineage.dependencies | 10 ----------
+ rhine.mk             |  3 ++-
+ 2 files changed, 2 insertions(+), 11 deletions(-)
+ delete mode 100644 lineage.dependencies
+
+diff --git a/lineage.dependencies b/lineage.dependencies
+deleted file mode 100644
+index 55bd586..0000000
+--- a/lineage.dependencies
++++ /dev/null
+@@ -1,10 +0,0 @@
+-[
+-  {
+-    "repository": "LineageOS/device_sony_msm8974-common",
+-    "target_path": "device/sony/msm8974-common",
+-  },
+-  {
+-    "repository": "LineageOS/external_sony_boringssl-compat",
+-    "target_path": "external/sony/boringssl-compat",
+-  }
+-]
+diff --git a/rhine.mk b/rhine.mk
+index 19026f5..b771550 100644
+--- a/rhine.mk
++++ b/rhine.mk
+@@ -12,7 +12,8 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
+-$(call inherit-product, vendor/lineage/build/target/product/product_launched_with_j_mr2.mk)
++# Launched with Android 4.3 (J MR2); 22.2 dropped product_launched_with_*.mk
++PRODUCT_SHIPPING_API_LEVEL := 18
+ 
+ # inherit from msm8974-common
+ $(call inherit-product, device/sony/msm8974-common/msm8974.mk)
