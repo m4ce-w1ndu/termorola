@@ -1,0 +1,303 @@
+From fc1895f82406f9d309b375bc284bd5f0488b047e Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:43:01 +0100
+Subject: [PATCH 10/12] net: register eBPF SOCKET_FILTER, CGROUP_SKB and
+ CGROUP_SOCK programs
+
+Adapts the imported a6010 program-type code to 3.4 and builds it with
+CONFIG_BPF_SYSCALL:
+
+ - helpers: skb_load_bytes(_relative), get_socket_cookie,
+   get_socket_uid (on the sk_uid UID-routing backport), get_current_uid_gid
+   for sock programs, plus the generic map/ktime/prandom/cpu/tail_call ones.
+   bpf_trace_printk is not offered (no tracing side); dropping it also
+   removes the donor's fallthrough into get_socket_cookie.
+ - sock_gen_cookie() (4.5) with sk_cookie in struct sock. It is not in
+   sock_common here, so the helper returns 0 for timewait sockets instead
+   of writing past them; clones start with a fresh cookie.
+ - __sk_buff rewriting: __pkt_type_offset marker in sk_buff (layout
+   unchanged: pkt_type starts its own byte), rxhash for hash, vlan_proto
+   reads as 802.1Q (3.4 accelerates nothing else); tc_classid is only
+   reachable from tc program types, which are not registered here.
+ - SKF_AD_VLAN_TAG(_PRESENT) are defined locally as selectors only;
+   classic BPF does not gain the ancillary loads.
+ - tc (SCHED_CLS/ACT), XDP and CGROUP_SOCK_ADDR types are left out.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/skbuff.h |  9 +++++
+ include/net/sock.h     |  9 +++++
+ net/core/Makefile      |  1 +
+ net/core/filter_ebpf.c | 86 +++++++++++-------------------------------
+ net/core/sock.c        | 20 ++++++++++
+ 5 files changed, 61 insertions(+), 64 deletions(-)
+
+diff --git a/include/linux/skbuff.h b/include/linux/skbuff.h
+index 75c2e4b513f..9ff8fec1e20 100644
+--- a/include/linux/skbuff.h
++++ b/include/linux/skbuff.h
+@@ -385,6 +385,13 @@ typedef unsigned char *sk_buff_data_t;
+  *	@users: User count - see {datagram,tcp}.c
+  */
+ 
++#ifdef __BIG_ENDIAN_BITFIELD
++#define PKT_TYPE_MAX	(7 << 5)
++#else
++#define PKT_TYPE_MAX	7
++#endif
++#define PKT_TYPE_OFFSET()	offsetof(struct sk_buff, __pkt_type_offset)
++
+ struct sk_buff {
+ 	/* These two members must be first. */
+ 	struct sk_buff		*next;
+@@ -425,6 +432,8 @@ struct sk_buff {
+ 				ip_summed:2,
+ 				nohdr:1,
+ 				nfctinfo:3;
++	/* eBPF ctx rewriting loads the byte holding pkt_type (as 3.11+) */
++	__u8			__pkt_type_offset[0];
+ 	__u8			pkt_type:3,
+ 				fclone:2,
+ 				ipvs_property:1,
+diff --git a/include/net/sock.h b/include/net/sock.h
+index 0a1803fd15c..191f16d4325 100644
+--- a/include/net/sock.h
++++ b/include/net/sock.h
+@@ -379,6 +379,10 @@ struct sock {
+ #ifdef CONFIG_CGROUP_BPF
+ 	/* cgroup2-lite cgroup this socket was created in (cgroup-bpf) */
+ 	struct sock_cgroup_data	sk_cgrp_data;
++#endif
++#ifdef CONFIG_BPF
++	/* lazily assigned by sock_gen_cookie(), 0 until then */
++	atomic64_t		sk_cookie;
+ #endif
+ 	void			(*sk_state_change)(struct sock *sk);
+ 	void			(*sk_data_ready)(struct sock *sk, int bytes);
+@@ -2146,6 +2150,11 @@ static inline bool sk_fullsock(const struct sock *sk)
+ 	return (1 << sk->sk_state) & ~(TCPF_TIME_WAIT);
+ }
+ 
++#ifdef CONFIG_BPF
++/* 4.5: a unique, non-zero, stable per-socket id (full sockets only here) */
++u64 sock_gen_cookie(struct sock *sk);
++#endif
++
+ void sock_enable_timestamp(struct sock *sk, int flag);
+ int sock_get_timestamp(struct sock *, struct timeval __user *);
+ int sock_get_timestampns(struct sock *, struct timespec __user *);
+diff --git a/net/core/Makefile b/net/core/Makefile
+index b293e67d86c..16f9e36371c 100644
+--- a/net/core/Makefile
++++ b/net/core/Makefile
+@@ -12,6 +12,7 @@ obj-y		     += dev.o ethtool.o dev_addr_lists.o dst.o netevent.o \
+ 			sock_diag.o
+ 
+ obj-$(CONFIG_XFRM) += flow.o
++obj-$(CONFIG_BPF_SYSCALL) += filter_ebpf.o
+ obj-y += net-sysfs.o
+ obj-$(CONFIG_NET_PKTGEN) += pktgen.o
+ obj-$(CONFIG_NETPOLL) += netpoll.o
+diff --git a/net/core/filter_ebpf.c b/net/core/filter_ebpf.c
+index 55e985356c5..bc638ab3a29 100644
+--- a/net/core/filter_ebpf.c
++++ b/net/core/filter_ebpf.c
+@@ -21,6 +21,11 @@
+  * Kris Katterjohn - Added many additional checks in bpf_check_classic()
+  */
+ 
++/*
++ * Termorola: eBPF program types on 3.4 (SOCKET_FILTER, CGROUP_SKB,
++ * CGROUP_SOCK). Classic BPF stays in filter.c; this file only holds the
++ * eBPF context and helpers, taken from the a6010 3.10 backport.
++ */
+ #include <linux/module.h>
+ #include <linux/types.h>
+ #include <linux/mm.h>
+@@ -49,10 +54,16 @@
+ #include <linux/if_vlan.h>
+ #include <linux/bpf.h>
+ #include <net/sch_generic.h>
+-#include <net/cls_cgroup.h>
+-#include <net/dst_metadata.h>
+ #include <net/dst.h>
+-#include <net/sock_reuseport.h>
++
++/*
++ * 3.8 classic BPF ancillary ids. Classic BPF on this kernel doesn't offer
++ * them; here they only select the field in convert_skb_access().
++ */
++#ifndef SKF_AD_VLAN_TAG
++#define SKF_AD_VLAN_TAG		44
++#define SKF_AD_VLAN_TAG_PRESENT	48
++#endif
+ 
+ BPF_CALL_0(__get_raw_cpu_id)
+ {
+@@ -189,7 +200,8 @@ static const struct bpf_func_proto bpf_skb_load_bytes_relative_proto = {
+ 
+ BPF_CALL_1(bpf_get_socket_cookie, struct sk_buff *, skb)
+ {
+-	return skb->sk ? sock_gen_cookie(skb->sk) : 0;
++	/* sk_cookie lives in struct sock, not sock_common, on this kernel */
++	return skb->sk && sk_fullsock(skb->sk) ? sock_gen_cookie(skb->sk) : 0;
+ }
+ 
+ static const struct bpf_func_proto bpf_get_socket_cookie_proto = {
+@@ -241,9 +253,6 @@ sk_filter_func_proto(enum bpf_func_id func_id)
+ 		return &bpf_ktime_get_ns_proto;
+ 	case BPF_FUNC_ktime_get_boot_ns:
+ 		return &bpf_ktime_get_boot_ns_proto;
+-	case BPF_FUNC_trace_printk:
+-		if (capable(CAP_SYS_ADMIN))
+-			return bpf_get_trace_printk_proto();
+ 	case BPF_FUNC_get_socket_cookie:
+ 		return &bpf_get_socket_cookie_proto;
+ 	case BPF_FUNC_get_socket_uid:
+@@ -361,10 +370,8 @@ static u32 sk_filter_convert_ctx_access(enum bpf_access_type type, int dst_reg,
+ 		break;
+ 
+ 	case offsetof(struct __sk_buff, vlan_proto):
+-		BUILD_BUG_ON(FIELD_SIZEOF(struct sk_buff, vlan_proto) != 2);
+-
+-		*insn++ = BPF_LDX_MEM(BPF_H, dst_reg, src_reg,
+-				      offsetof(struct sk_buff, vlan_proto));
++		/* 3.4 accelerates 802.1Q only and has no skb->vlan_proto */
++		*insn++ = BPF_MOV32_IMM(dst_reg, htons(ETH_P_8021Q));
+ 		break;
+ 
+ 	case offsetof(struct __sk_buff, priority):
+@@ -442,16 +449,10 @@ static u32 sk_filter_convert_ctx_access(enum bpf_access_type type, int dst_reg,
+ 			*insn++ = BPF_LDX_MEM(BPF_W, dst_reg, src_reg, ctx_off);
+ 		break;
+ 
+-	case offsetof(struct __sk_buff, tc_classid):
+-		ctx_off -= offsetof(struct __sk_buff, tc_classid);
+-		ctx_off += offsetof(struct sk_buff, cb);
+-		ctx_off += offsetof(struct qdisc_skb_cb, tc_classid);
+-		if (type == BPF_WRITE)
+-			*insn++ = BPF_STX_MEM(BPF_H, dst_reg, src_reg, ctx_off);
+-		else
+-			*insn++ = BPF_LDX_MEM(BPF_H, dst_reg, src_reg, ctx_off);
+-		break;
+-
++	/*
++	 * tc_classid: no qdisc_skb_cb::tc_classid on 3.4; only the tc program
++	 * types (not registered here) may access it.
++	 */
+ 	case offsetof(struct __sk_buff, data):
+ 		*insn++ = BPF_LDX_MEM(BPF_FIELD_SIZEOF(struct sk_buff, data),
+ 				      dst_reg, src_reg,
+@@ -519,19 +520,6 @@ static const struct bpf_verifier_ops sk_filter_ops = {
+ 	.convert_ctx_access	= sk_filter_convert_ctx_access,
+ };
+ 
+-static const struct bpf_verifier_ops tc_cls_act_ops = {
+-	.get_func_proto		= tc_cls_act_func_proto,
+-	.is_valid_access	= tc_cls_act_is_valid_access,
+-	.convert_ctx_access	= tc_cls_act_convert_ctx_access,
+-	.gen_prologue		= tc_cls_act_prologue,
+-};
+-
+-static const struct bpf_verifier_ops xdp_ops = {
+-	.get_func_proto		= xdp_func_proto,
+-	.is_valid_access	= xdp_is_valid_access,
+-	.convert_ctx_access	= xdp_convert_ctx_access,
+-};
+-
+ static const struct bpf_verifier_ops cg_skb_ops = {
+ 	.get_func_proto		= cg_skb_func_proto,
+ 	.is_valid_access	= sk_filter_is_valid_access,
+@@ -544,33 +532,11 @@ static const struct bpf_verifier_ops cg_sock_ops = {
+ 	.convert_ctx_access	= sock_filter_convert_ctx_access,
+ };
+ 
+-static const struct bpf_verifier_ops cg_sock_addr_verifier_ops = {
+-	.get_func_proto		= sock_addr_func_proto,
+-	.is_valid_access	= sock_addr_is_valid_access,
+-	.convert_ctx_access	= sock_addr_convert_ctx_access,
+-};
+-
+-
+ static struct bpf_prog_type_list sk_filter_type __read_mostly = {
+ 	.ops	= &sk_filter_ops,
+ 	.type	= BPF_PROG_TYPE_SOCKET_FILTER,
+ };
+ 
+-static struct bpf_prog_type_list sched_cls_type __read_mostly = {
+-	.ops	= &tc_cls_act_ops,
+-	.type	= BPF_PROG_TYPE_SCHED_CLS,
+-};
+-
+-static struct bpf_prog_type_list sched_act_type __read_mostly = {
+-	.ops	= &tc_cls_act_ops,
+-	.type	= BPF_PROG_TYPE_SCHED_ACT,
+-};
+-
+-static struct bpf_prog_type_list xdp_type __read_mostly = {
+-	.ops	= &xdp_ops,
+-	.type	= BPF_PROG_TYPE_XDP,
+-};
+-
+ static struct bpf_prog_type_list cg_skb_type __read_mostly = {
+ 	.ops	= &cg_skb_ops,
+ 	.type	= BPF_PROG_TYPE_CGROUP_SKB,
+@@ -581,19 +547,11 @@ static struct bpf_prog_type_list cg_sock_type __read_mostly = {
+ 	.type	= BPF_PROG_TYPE_CGROUP_SOCK
+ };
+ 
+-static struct bpf_prog_type_list cg_sock_addr_type __read_mostly = {
+-        .ops    = &cg_sock_addr_verifier_ops,
+-        .type   = BPF_PROG_TYPE_CGROUP_SOCK_ADDR
+-};
+ static int __init register_sk_filter_ops(void)
+ {
+ 	bpf_register_prog_type(&sk_filter_type);
+-	bpf_register_prog_type(&sched_cls_type);
+-	bpf_register_prog_type(&sched_act_type);
+-	bpf_register_prog_type(&xdp_type);
+ 	bpf_register_prog_type(&cg_skb_type);
+ 	bpf_register_prog_type(&cg_sock_type);
+-        bpf_register_prog_type(&cg_sock_addr_type);
+ 
+ 	return 0;
+ }
+diff --git a/net/core/sock.c b/net/core/sock.c
+index 8ab4707f130..70eb2cae1ee 100644
+--- a/net/core/sock.c
++++ b/net/core/sock.c
+@@ -1217,6 +1217,23 @@ struct sock *sk_alloc(struct net *net, int family, gfp_t priority,
+ }
+ EXPORT_SYMBOL(sk_alloc);
+ 
++#ifdef CONFIG_BPF
++static atomic64_t sock_cookie_gen;
++
++u64 sock_gen_cookie(struct sock *sk)
++{
++	while (1) {
++		u64 res = atomic64_read(&sk->sk_cookie);
++
++		if (res)
++			return res;
++		res = atomic64_inc_return(&sock_cookie_gen);
++		atomic64_cmpxchg(&sk->sk_cookie, 0, res);
++	}
++}
++EXPORT_SYMBOL(sock_gen_cookie);
++#endif
++
+ static void __sk_free(struct sock *sk)
+ {
+ 	struct sk_filter *filter;
+@@ -1305,6 +1322,9 @@ struct sock *sk_clone_lock(const struct sock *sk, const gfp_t priority)
+ 		/* shares (and pins) the listener's cgroup */
+ 		cgroup_sk_alloc(&newsk->sk_cgrp_data);
+ #endif
++#ifdef CONFIG_BPF
++		atomic64_set(&newsk->sk_cookie, 0);
++#endif
+ 
+ 		newsk->sk_prot_creator = sk->sk_prot;
+ 

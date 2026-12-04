@@ -18,7 +18,8 @@ for 2 GB of RAM.
 | Dev builds: adb on at boot, no auth, `adb root` | done (`patches/rom/lineage-18.1/system_core/`) |
 | Kernel: cgroup v2 for Android 12+ (`CONFIG_CGROUP2_LITE`) | done, tested on device |
 | Kernel: eBPF core (`bpf()` syscall, maps, bpffs) | done, tested on device |
-| Kernel: eBPF program types + cgroup/net hooks | next |
+| Kernel: cgroup-bpf (CGROUP_SKB/CGROUP_SOCK on cgroup2-lite), socket uid/cookie helpers | done, tested on device |
+| Kernel: xt_bpf, act_bpf / tc program types | next |
 | Kernel: SELinux bpf hooks, bpfloader version report | todo |
 | LineageOS 22.2 device bring-up | todo (source synced) |
 | Slimming / memory tuning | todo |
@@ -72,8 +73,9 @@ scripts/kernel.sh build                # standalone kernel -> src/kernel-out (+ 
 scripts/mkboot.sh <ref boot.img>       # kernel + reference ramdisk -> out/bonsai-boot.img
 ```
 
-Kernel iteration loop: `scripts/kernel.sh build`, then `scripts/mkboot.sh`, then
-`fastboot boot out/bonsai-boot.img` (RAM only, nothing is flashed), then run the tests in `tests/kernel/`.
+Kernel iteration loop: `scripts/kernel.sh build`, then `scripts/kboot.sh` (repacks with the 18.1 ramdisk,
+`fastboot boot`s it — RAM only, nothing is flashed — and waits for `adb root`), then run the tests in
+`tests/kernel/`.
 
 ## Flashing (amami, s1 bootloader)
 

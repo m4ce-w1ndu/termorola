@@ -1,7 +1,7 @@
 From 7fee6299f066f1c276b26d8d876f168193937440 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:19:03 +0100
-Subject: [PATCH 7/7] ARM: configs: amami: enable BPF_SYSCALL
+Subject: [PATCH 07/12] ARM: configs: amami: enable BPF_SYSCALL
 
 Tested on amami with tests/kernel/bpf_maps.c: hash/array/percpu-array
 maps, update/lookup/delete/get_next_key and their error codes, bpffs

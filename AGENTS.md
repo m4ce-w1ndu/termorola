@@ -55,11 +55,11 @@ Workflow: commit in the working tree, run `scripts/export-patches.sh`, commit th
 ## Testing
 
 ```sh
-scripts/kernel.sh build && scripts/mkboot.sh <ref boot.img>
-adb reboot bootloader && fastboot boot out/bonsai-boot.img
-adb wait-for-device && adb root
+scripts/kernel.sh build && scripts/kboot.sh   # RAM-boot under 18.1, waits for adb root
 tests/kernel/cg2-lite.sh                      # cgroup2-lite
-# bpf maps: build tests/kernel/bpf_maps.c with the NDK, push, run (exit code = failures)
+# C tests: build with the NDK (see Environment), push to /data/local/tmp, run; exit code = failures
+#   tests/kernel/bpf_maps.c     maps, bpffs
+#   tests/kernel/bpf_cgroup.c   cgroup-bpf (hand-assembled programs; uses /sys/fs/cgroup/termorola_t)
 ```
 
 Record memory numbers in `baseline/<build>/` (`dumpsys meminfo`, `/proc/meminfo`, `ps -A -o RSS,PID,NAME`)

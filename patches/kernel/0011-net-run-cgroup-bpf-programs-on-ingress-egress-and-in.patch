@@ -1,0 +1,161 @@
+From 7996d4d2dc1d8f2127eaa4984059798c2b0197fd Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:43:01 +0100
+Subject: [PATCH 11/12] net: run cgroup-bpf programs on ingress, egress and
+ inet socket creation
+
+The three hook points of 4.10 cgroup-bpf, at their upstream places:
+
+ - INET_INGRESS in sk_filter(), before the LSM hook (covers TCP and UDP
+   receive);
+ - INET_EGRESS in ip_finish_output() and ip6_finish_output(), after
+   POSTROUTING and before fragmentation; a reject frees the skb and
+   returns -EPERM to the sender;
+ - INET_SOCK_CREATE in inet_create() / inet6_create() for user sockets.
+
+All are a single static-key test while nothing is attached.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ net/core/filter.c     |  6 ++++++
+ net/ipv4/af_inet.c    | 10 ++++++++++
+ net/ipv4/ip_output.c  | 10 ++++++++++
+ net/ipv6/af_inet6.c   |  8 ++++++++
+ net/ipv6/ip6_output.c | 10 ++++++++++
+ 5 files changed, 44 insertions(+)
+
+diff --git a/net/core/filter.c b/net/core/filter.c
+index bddb3849b52..d3d2e975591 100644
+--- a/net/core/filter.c
++++ b/net/core/filter.c
+@@ -36,6 +36,7 @@
+ #include <asm/uaccess.h>
+ #include <asm/unaligned.h>
+ #include <linux/filter.h>
++#include <linux/bpf-cgroup.h>
+ #include <linux/reciprocal_div.h>
+ #include <linux/ratelimit.h>
+ #include <linux/seccomp.h>
+@@ -87,6 +88,11 @@ int sk_filter(struct sock *sk, struct sk_buff *skb)
+ 	int err;
+ 	struct sk_filter *filter;
+ 
++	/* cgroup-bpf ingress (4.10), before the LSM like upstream */
++	err = BPF_CGROUP_RUN_PROG_INET_INGRESS(sk, skb);
++	if (err)
++		return err;
++
+ 	err = security_sock_rcv_skb(sk, skb);
+ 	if (err)
+ 		return err;
+diff --git a/net/ipv4/af_inet.c b/net/ipv4/af_inet.c
+index 1f2863d9537..41ba7513c2b 100644
+--- a/net/ipv4/af_inet.c
++++ b/net/ipv4/af_inet.c
+@@ -89,6 +89,7 @@
+ #include <linux/netfilter_ipv4.h>
+ #include <linux/random.h>
+ #include <linux/slab.h>
++#include <linux/bpf-cgroup.h>
+ #include <linux/netfilter/xt_qtaguid.h>
+ 
+ #include <asm/uaccess.h>
+@@ -429,6 +430,15 @@ lookup_protocol:
+ 
+ 	if (sk->sk_prot->init) {
+ 		err = sk->sk_prot->init(sk);
++		if (err) {
++			sk_common_release(sk);
++			goto out;
++		}
++	}
++
++	/* cgroup-bpf socket creation hook (4.10), user sockets only */
++	if (!kern) {
++		err = BPF_CGROUP_RUN_PROG_INET_SOCK(sk);
+ 		if (err)
+ 			sk_common_release(sk);
+ 	}
+diff --git a/net/ipv4/ip_output.c b/net/ipv4/ip_output.c
+index aa9d07c9959..c7e0951ed09 100644
+--- a/net/ipv4/ip_output.c
++++ b/net/ipv4/ip_output.c
+@@ -51,6 +51,7 @@
+ #include <linux/errno.h>
+ #include <linux/highmem.h>
+ #include <linux/slab.h>
++#include <linux/bpf-cgroup.h>
+ 
+ #include <linux/socket.h>
+ #include <linux/sockios.h>
+@@ -230,6 +231,15 @@ static inline int ip_skb_dst_mtu(struct sk_buff *skb)
+ 
+ static int ip_finish_output(struct sk_buff *skb)
+ {
++	int ret;
++
++	/* cgroup-bpf egress (4.10): after POSTROUTING, before fragmentation */
++	ret = BPF_CGROUP_RUN_PROG_INET_EGRESS(skb->sk, skb);
++	if (ret) {
++		kfree_skb(skb);
++		return ret;
++	}
++
+ #if defined(CONFIG_NETFILTER) && defined(CONFIG_XFRM)
+ 	/* Policy lookup after SNAT yielded a new policy */
+ 	if (skb_dst(skb)->xfrm != NULL) {
+diff --git a/net/ipv6/af_inet6.c b/net/ipv6/af_inet6.c
+index 050ebeeda58..9584230a550 100644
+--- a/net/ipv6/af_inet6.c
++++ b/net/ipv6/af_inet6.c
+@@ -37,6 +37,7 @@
+ #include <linux/stat.h>
+ #include <linux/init.h>
+ #include <linux/slab.h>
++#include <linux/bpf-cgroup.h>
+ 
+ #include <linux/inet.h>
+ #include <linux/netdevice.h>
+@@ -269,6 +270,13 @@ lookup_protocol:
+ 			goto out;
+ 		}
+ 	}
++
++	/* cgroup-bpf socket creation hook (4.10), user sockets only */
++	if (!kern) {
++		err = BPF_CGROUP_RUN_PROG_INET_SOCK(sk);
++		if (err)
++			sk_common_release(sk);
++	}
+ out:
+ 	return err;
+ out_rcu_unlock:
+diff --git a/net/ipv6/ip6_output.c b/net/ipv6/ip6_output.c
+index 2699a78235b..f915e572139 100644
+--- a/net/ipv6/ip6_output.c
++++ b/net/ipv6/ip6_output.c
+@@ -38,6 +38,7 @@
+ #include <linux/route.h>
+ #include <linux/module.h>
+ #include <linux/slab.h>
++#include <linux/bpf-cgroup.h>
+ 
+ #include <linux/netfilter.h>
+ #include <linux/netfilter_ipv6.h>
+@@ -152,6 +153,15 @@ static int ip6_finish_output2(struct sk_buff *skb)
+ 
+ static int ip6_finish_output(struct sk_buff *skb)
+ {
++	int ret;
++
++	/* cgroup-bpf egress (4.10) */
++	ret = BPF_CGROUP_RUN_PROG_INET_EGRESS(skb->sk, skb);
++	if (ret) {
++		kfree_skb(skb);
++		return ret;
++	}
++
+ 	if ((skb->len > ip6_skb_dst_mtu(skb) && !skb_is_gso(skb)) ||
+ 	    dst_allfrag(skb_dst(skb)))
+ 		return ip6_fragment(skb, ip6_finish_output2);

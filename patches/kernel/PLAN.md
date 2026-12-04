@@ -94,7 +94,12 @@ controllers; the cached-app freezer stays off).
    `CONFIG_CGROUP2_LITE`, test `tests/kernel/cg2-lite.sh`: ALL PASS on device; 18.1 boots and already mounts it)
 2. **eBPF core: DONE**: syscall (ARM 386), verifier, HASH/ARRAY/PERCPU_ARRAY/LPM maps, bpffs, obj info.
    Parallel to classic BPF, interpreter only (patches 0002-0007). Test `tests/kernel/bpf_maps.c`: 18/18 on device.
-3. cgroup-bpf on the cgroup2-lite root: CGROUP_SKB + CGROUP_SOCK hooks
-4. xt_bpf rev1, act_bpf, socket cookie/uid helpers
+3. **cgroup-bpf: DONE** (patches 0008-0012): cgroup-bpf hosted by cgroup2-lite (pins separate from
+   the css_set count, so rmdir works with live sockets; root pinned once mounted), socket cgroup
+   recorded in sk_alloc, program types SOCKET_FILTER / CGROUP_SKB / CGROUP_SOCK
+   (`net/core/filter_ebpf.c`), socket cookie (4.5) and uid helpers, hooks in sk_filter,
+   ip(6)_finish_output, inet(6)_create. Test `tests/kernel/bpf_cgroup.c`: 42/42 on device.
+   Gap vs upstream: removed cgroups don't see attaches made after their rmdir.
+4. xt_bpf rev1 (pinned SOCKET_FILTER programs), act_bpf / cls_bpf with the tc program types
 5. selinux bpf hooks; uname spoof as 4.14 for bpfloader only
 6. test with 22.2 userspace

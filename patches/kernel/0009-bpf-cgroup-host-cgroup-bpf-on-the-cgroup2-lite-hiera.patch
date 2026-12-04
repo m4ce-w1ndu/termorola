@@ -1,0 +1,654 @@
+From b10aa6a025fa627b238175782071142bfd97d18b Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:43:01 +0100
+Subject: [PATCH 09/12] bpf: cgroup: host cgroup-bpf on the cgroup2-lite
+ hierarchy
+
+Upstream cgroup-bpf (4.10) hangs programs off cgroup v2 cgroups and
+records each socket's v2 cgroup at creation. On this kernel the v2
+hierarchy is cgroup2-lite, so:
+
+ - struct cgroup_bpf moves to <linux/bpf-cgroup-defs.h> (as upstream did
+   in 5.15) so <linux/cgroup.h> can embed it without <linux/bpf.h>.
+ - Lite cgroups get a pin count (lite_refcnt) separate from the 3.4
+   css_set count: sockets and bpf(2) pin the cgroup itself, not its
+   dentry, so rmdir still works while sockets live (as upstream, where
+   sockets hold the cgroup but not its online state). The last pin frees
+   it from a work item, since releasing programs and static keys may
+   sleep and sockets are freed from softirq. Each lite cgroup pins its
+   parent, because recomputing effective programs walks ->parent.
+ - The lite root is pinned once mounted and published as
+   cgroup2_lite_top: like upstream's default hierarchy it then lives until
+   reboot, and sockets may always point at it.
+ - cgroup_bpf_inherit() on mkdir and on the new root; cgroup_get_from_fd()
+   (lite directories only), cgroup_bpf_attach/detach() under cgroup_mutex.
+ - Sockets: struct sock_cgroup_data in struct sock, filled in sk_alloc()
+   from current's lite cgroup (looked up under css_set_lock, which keeps
+   that cgroup populated and so unremovable while it is pinned), shared by
+   clones, dropped in __sk_free(). NULL (= root) before the hierarchy is
+   mounted or in interrupt context, as upstream.
+ - kernel/bpf/cgroup.c: a pre-order walk of the children lists replaces
+   css_for_each_descendant_pre() (3.12); the 4.3 static_branch API is
+   shimmed on 3.4's struct static_key.
+
+Known difference: cgroups already removed are not in the walk, so their
+remaining sockets keep the programs effective at rmdir time and don't
+see later attaches higher up.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/bpf-cgroup-defs.h |  34 ++++++
+ include/linux/bpf-cgroup.h      |  18 +---
+ include/linux/bpf_compat.h      |  15 +++
+ include/linux/cgroup.h          |  45 ++++++++
+ include/net/sock.h              |   5 +
+ kernel/bpf/cgroup.c             |  53 ++++++----
+ kernel/bpf/syscall.c            |   1 +
+ kernel/cgroup.c                 | 180 ++++++++++++++++++++++++++++++++
+ net/core/sock.c                 |  10 ++
+ 9 files changed, 324 insertions(+), 37 deletions(-)
+ create mode 100644 include/linux/bpf-cgroup-defs.h
+
+diff --git a/include/linux/bpf-cgroup-defs.h b/include/linux/bpf-cgroup-defs.h
+new file mode 100644
+index 00000000000..b8a18f996b4
+--- /dev/null
++++ b/include/linux/bpf-cgroup-defs.h
+@@ -0,0 +1,34 @@
++/*
++ * struct cgroup_bpf, split out of <linux/bpf-cgroup.h> so that <linux/cgroup.h>
++ * can embed it without pulling in <linux/bpf.h> (upstream did the same split
++ * in 5.15). Termorola: hosted by cgroup2-lite cgroups only.
++ */
++#ifndef _BPF_CGROUP_DEFS_H
++#define _BPF_CGROUP_DEFS_H
++
++#ifdef CONFIG_CGROUP_BPF
++
++#include <linux/list.h>
++#include <linux/types.h>
++#include <uapi/linux/bpf.h>
++
++struct bpf_prog_array;
++
++struct cgroup_bpf {
++	/* array of effective progs in this cgroup */
++	struct bpf_prog_array __rcu *effective[MAX_BPF_ATTACH_TYPE];
++
++	/* attached progs to this cgroup and attach flags
++	 * when flags == 0 or BPF_F_ALLOW_OVERRIDE the progs list will
++	 * have either zero or one element
++	 * when BPF_F_ALLOW_MULTI the list can have up to BPF_CGROUP_MAX_PROGS
++	 */
++	struct list_head progs[MAX_BPF_ATTACH_TYPE];
++	u32 flags[MAX_BPF_ATTACH_TYPE];
++
++	/* temp storage for effective prog array used by prog_attach/detach */
++	struct bpf_prog_array __rcu *inactive;
++};
++
++#endif /* CONFIG_CGROUP_BPF */
++#endif /* _BPF_CGROUP_DEFS_H */
+diff --git a/include/linux/bpf-cgroup.h b/include/linux/bpf-cgroup.h
+index 8de45942417..a7f7c2c4535 100644
+--- a/include/linux/bpf-cgroup.h
++++ b/include/linux/bpf-cgroup.h
+@@ -2,6 +2,7 @@
+ #define _BPF_CGROUP_H
+ 
+ #include <linux/bpf.h>
++#include <linux/bpf-cgroup-defs.h>
+ #include <linux/jump_label.h>
+ #include <uapi/linux/bpf.h>
+ 
+@@ -20,23 +21,6 @@ struct bpf_prog_list {
+ 	struct bpf_prog *prog;
+ };
+ 
+-struct bpf_prog_array;
+-
+-struct cgroup_bpf {
+-	/* array of effective progs in this cgroup */
+-	struct bpf_prog_array __rcu *effective[MAX_BPF_ATTACH_TYPE];
+-
+-	/* attached progs to this cgroup and attach flags
+-	 * when flags == 0 or BPF_F_ALLOW_OVERRIDE the progs list will
+-	 * have either zero or one element
+-	 * when BPF_F_ALLOW_MULTI the list can have up to BPF_CGROUP_MAX_PROGS
+-	 */
+-	struct list_head progs[MAX_BPF_ATTACH_TYPE];
+-	u32 flags[MAX_BPF_ATTACH_TYPE];
+-
+-	/* temp storage for effective prog array used by prog_attach/detach */
+-	struct bpf_prog_array __rcu *inactive;
+-};
+ 
+ void cgroup_bpf_put(struct cgroup *cgrp);
+ int cgroup_bpf_inherit(struct cgroup *cgrp);
+diff --git a/include/linux/bpf_compat.h b/include/linux/bpf_compat.h
+index 6f4be098529..59bcba63ffb 100644
+--- a/include/linux/bpf_compat.h
++++ b/include/linux/bpf_compat.h
+@@ -126,6 +126,21 @@ static inline u64 div64_u64_rem_compat(u64 dividend, u64 divisor, u64 *remainder
+ }
+ #define div64_u64_rem(d, s, r) div64_u64_rem_compat(d, s, r)
+ 
++/*
++ * 4.3: the type-checked static branch API, on top of 3.4's struct static_key.
++ * (struct tags and functions live in different namespaces, so the struct
++ * static_key_false type coexists with 3.4's static_key_false() function.)
++ */
++#include <linux/jump_label.h>
++struct static_key_false {
++	struct static_key key;
++};
++#define DEFINE_STATIC_KEY_FALSE(name) \
++	struct static_key_false name = { .key = STATIC_KEY_INIT_FALSE }
++#define static_branch_unlikely(x)	static_key_false(&(x)->key)
++#define static_branch_inc(x)		static_key_slow_inc(&(x)->key)
++#define static_branch_dec(x)		static_key_slow_dec(&(x)->key)
++
+ /* WARN_RATELIMIT lives in <linux/ratelimit.h> on 3.4 */
+ #include <linux/ratelimit.h>
+ 
+diff --git a/include/linux/cgroup.h b/include/linux/cgroup.h
+index ebc8d6e5aac..e696cea3352 100644
+--- a/include/linux/cgroup.h
++++ b/include/linux/cgroup.h
+@@ -16,6 +16,8 @@
+ #include <linux/prio_heap.h>
+ #include <linux/rwsem.h>
+ #include <linux/idr.h>
++#include <linux/workqueue.h>
++#include <linux/bpf-cgroup-defs.h>
+ 
+ #ifdef CONFIG_CGROUPS
+ 
+@@ -208,8 +210,51 @@ struct cgroup {
+ 	/* bumped whenever this cgroup (or a descendant) changes populated state */
+ 	atomic_t events_seq;
+ #endif
++#ifdef CONFIG_CGROUP_BPF
++	/*
++	 * cgroup2-lite only: sockets and bpf(2) pin the cgroup itself (not
++	 * its dentry): it can still be removed, and is freed together with its
++	 * programs once the last pin is gone. Starts at 1 for the dentry.
++	 */
++	atomic_t lite_refcnt;
++	struct work_struct release_work;
++	struct cgroup_bpf bpf;
++#endif
+ };
+ 
++#ifdef CONFIG_CGROUP_BPF
++/* pins on cgroup2-lite cgroups, see struct cgroup::lite_refcnt */
++void cgroup_get(struct cgroup *cgrp);
++void cgroup_put(struct cgroup *cgrp);
++/* a pinned cgroup2-lite cgroup from a directory fd */
++struct cgroup *cgroup_get_from_fd(int fd);
++
++static inline struct cgroup *cgroup_parent(struct cgroup *cgrp)
++{
++	return cgrp->parent;
++}
++
++/*
++ * The cgroup2-lite cgroup a socket was created in (pinned), like upstream's
++ * sock_cgroup_data. NULL stands for the root: sockets made before the
++ * hierarchy was mounted, or in interrupt context.
++ */
++struct sock_cgroup_data {
++	struct cgroup *cgrp;
++};
++
++/* root of the (single, permanent once mounted) cgroup2-lite hierarchy */
++extern struct cgroup *cgroup2_lite_top;
++
++static inline struct cgroup *sock_cgroup_ptr(struct sock_cgroup_data *skcd)
++{
++	return skcd->cgrp ? skcd->cgrp : cgroup2_lite_top;
++}
++
++void cgroup_sk_alloc(struct sock_cgroup_data *skcd);
++void cgroup_sk_free(struct sock_cgroup_data *skcd);
++#endif
++
+ /*
+  * A css_set is a structure holding pointers to a set of
+  * cgroup_subsys_state objects. This saves space in the task struct
+diff --git a/include/net/sock.h b/include/net/sock.h
+index d023638511a..0a1803fd15c 100644
+--- a/include/net/sock.h
++++ b/include/net/sock.h
+@@ -64,6 +64,7 @@
+ #include <linux/poll.h>
+ 
+ #include <linux/atomic.h>
++#include <linux/cgroup.h>
+ #include <net/dst.h>
+ #include <net/checksum.h>
+ #include <net/tcp_states.h>
+@@ -375,6 +376,10 @@ struct sock {
+ 	kuid_t			sk_uid;
+ 	u32			sk_classid;
+ 	struct cg_proto		*sk_cgrp;
++#ifdef CONFIG_CGROUP_BPF
++	/* cgroup2-lite cgroup this socket was created in (cgroup-bpf) */
++	struct sock_cgroup_data	sk_cgrp_data;
++#endif
+ 	void			(*sk_state_change)(struct sock *sk);
+ 	void			(*sk_data_ready)(struct sock *sk, int bytes);
+ 	void			(*sk_write_space)(struct sock *sk);
+diff --git a/kernel/bpf/cgroup.c b/kernel/bpf/cgroup.c
+index cb92c3e8a5d..fcb683c4358 100644
+--- a/kernel/bpf/cgroup.c
++++ b/kernel/bpf/cgroup.c
+@@ -19,6 +19,31 @@
+ DEFINE_STATIC_KEY_FALSE(cgroup_bpf_enabled_key);
+ EXPORT_SYMBOL(cgroup_bpf_enabled_key);
+ 
++/*
++ * Termorola: 3.4 has no css_for_each_descendant_pre(). Pre-order walk of
++ * @root's subtree, @root included, over the children/sibling lists; callers
++ * hold cgroup_mutex (removed cgroups are already off their parent's list).
++ */
++static struct cgroup *cgroup_next_descendant_pre_self(struct cgroup *pos,
++						      struct cgroup *root)
++{
++	if (!pos)
++		return root;
++	if (!list_empty(&pos->children))
++		return list_first_entry(&pos->children, struct cgroup, sibling);
++	while (pos != root) {
++		if (pos->sibling.next != &pos->parent->children)
++			return list_entry(pos->sibling.next, struct cgroup,
++					  sibling);
++		pos = pos->parent;
++	}
++	return NULL;
++}
++
++#define cgroup_for_each_descendant_pre_self(pos, root)			\
++	for (pos = cgroup_next_descendant_pre_self(NULL, (root)); pos;	\
++	     pos = cgroup_next_descendant_pre_self(pos, (root)))
++
+ /**
+  * cgroup_bpf_put() - put references of all bpf programs
+  * @cgrp: the cgroup to modify
+@@ -188,7 +213,7 @@ int __cgroup_bpf_attach(struct cgroup *cgrp, struct bpf_prog *prog,
+ {
+ 	struct list_head *progs = &cgrp->bpf.progs[type];
+ 	struct bpf_prog *old_prog = NULL;
+-	struct cgroup_subsys_state *css;
++	struct cgroup *desc;
+ 	struct bpf_prog_list *pl;
+ 	bool pl_was_allocated;
+ 	u32 old_flags;
+@@ -242,18 +267,14 @@ int __cgroup_bpf_attach(struct cgroup *cgrp, struct bpf_prog *prog,
+ 	cgrp->bpf.flags[type] = flags;
+ 
+ 	/* allocate and recompute effective prog arrays */
+-	css_for_each_descendant_pre(css, &cgrp->self) {
+-		struct cgroup *desc = container_of(css, struct cgroup, self);
+-
++	cgroup_for_each_descendant_pre_self(desc, cgrp) {
+ 		err = compute_effective_progs(desc, type, &desc->bpf.inactive);
+ 		if (err)
+ 			goto cleanup;
+ 	}
+ 
+ 	/* all allocations were successful. Activate all prog arrays */
+-	css_for_each_descendant_pre(css, &cgrp->self) {
+-		struct cgroup *desc = container_of(css, struct cgroup, self);
+-
++	cgroup_for_each_descendant_pre_self(desc, cgrp) {
+ 		activate_effective_progs(desc, type, desc->bpf.inactive);
+ 		desc->bpf.inactive = NULL;
+ 	}
+@@ -269,9 +290,7 @@ cleanup:
+ 	/* oom while computing effective. Free all computed effective arrays
+ 	 * since they were not activated
+ 	 */
+-	css_for_each_descendant_pre(css, &cgrp->self) {
+-		struct cgroup *desc = container_of(css, struct cgroup, self);
+-
++	cgroup_for_each_descendant_pre_self(desc, cgrp) {
+ 		bpf_prog_array_free(desc->bpf.inactive);
+ 		desc->bpf.inactive = NULL;
+ 	}
+@@ -300,7 +319,7 @@ int __cgroup_bpf_detach(struct cgroup *cgrp, struct bpf_prog *prog,
+ 	struct list_head *progs = &cgrp->bpf.progs[type];
+ 	u32 flags = cgrp->bpf.flags[type];
+ 	struct bpf_prog *old_prog = NULL;
+-	struct cgroup_subsys_state *css;
++	struct cgroup *desc;
+ 	struct bpf_prog_list *pl;
+ 	int err;
+ 
+@@ -340,18 +359,14 @@ int __cgroup_bpf_detach(struct cgroup *cgrp, struct bpf_prog *prog,
+ 	}
+ 
+ 	/* allocate and recompute effective prog arrays */
+-	css_for_each_descendant_pre(css, &cgrp->self) {
+-		struct cgroup *desc = container_of(css, struct cgroup, self);
+-
++	cgroup_for_each_descendant_pre_self(desc, cgrp) {
+ 		err = compute_effective_progs(desc, type, &desc->bpf.inactive);
+ 		if (err)
+ 			goto cleanup;
+ 	}
+ 
+ 	/* all allocations were successful. Activate all prog arrays */
+-	css_for_each_descendant_pre(css, &cgrp->self) {
+-		struct cgroup *desc = container_of(css, struct cgroup, self);
+-
++	cgroup_for_each_descendant_pre_self(desc, cgrp) {
+ 		activate_effective_progs(desc, type, desc->bpf.inactive);
+ 		desc->bpf.inactive = NULL;
+ 	}
+@@ -371,9 +386,7 @@ cleanup:
+ 	/* oom while computing effective. Free all computed effective arrays
+ 	 * since they were not activated
+ 	 */
+-	css_for_each_descendant_pre(css, &cgrp->self) {
+-		struct cgroup *desc = container_of(css, struct cgroup, self);
+-
++	cgroup_for_each_descendant_pre_self(desc, cgrp) {
+ 		bpf_prog_array_free(desc->bpf.inactive);
+ 		desc->bpf.inactive = NULL;
+ 	}
+diff --git a/kernel/bpf/syscall.c b/kernel/bpf/syscall.c
+index 03b0b7ef99e..a07caf885b4 100644
+--- a/kernel/bpf/syscall.c
++++ b/kernel/bpf/syscall.c
+@@ -10,6 +10,7 @@
+  * General Public License for more details.
+  */
+ #include <linux/bpf.h>
++#include <linux/bpf-cgroup.h>
+ #include <linux/syscalls.h>
+ #include <linux/slab.h>
+ #include <linux/vmalloc.h>
+diff --git a/kernel/cgroup.c b/kernel/cgroup.c
+index 3dd122f52dd..f9cd30c0c0e 100644
+--- a/kernel/cgroup.c
++++ b/kernel/cgroup.c
+@@ -62,6 +62,7 @@
+ #include <linux/flex_array.h> /* used in cgroup_attach_proc */
+ 
+ #include <linux/atomic.h>
++#include <linux/bpf-cgroup.h>
+ 
+ /*
+  * cgroup_mutex is the master lock.  Any modification to cgroup or its
+@@ -933,6 +934,13 @@ static void cgroup_diput(struct dentry *dentry, struct inode *inode)
+ 		 */
+ 		BUG_ON(!list_empty(&cgrp->pidlists));
+ 
++#ifdef CONFIG_CGROUP_BPF
++		if (cgroup_is_lite(cgrp)) {
++			cgroup_put(cgrp);	/* the dentry's pin */
++			iput(inode);
++			return;
++		}
++#endif
+ 		kfree_rcu(cgrp, rcu_head);
+ 	}
+ 	iput(inode);
+@@ -1373,6 +1381,10 @@ static const struct super_operations cgroup_ops = {
+ 	.remount_fs = cgroup_remount,
+ };
+ 
++#ifdef CONFIG_CGROUP_BPF
++static void cgroup_lite_release_workfn(struct work_struct *work);
++#endif
++
+ static void init_cgroup_housekeeping(struct cgroup *cgrp)
+ {
+ 	INIT_LIST_HEAD(&cgrp->sibling);
+@@ -1383,6 +1395,10 @@ static void init_cgroup_housekeeping(struct cgroup *cgrp)
+ 	mutex_init(&cgrp->pidlist_mutex);
+ 	INIT_LIST_HEAD(&cgrp->event_list);
+ 	spin_lock_init(&cgrp->event_list_lock);
++#ifdef CONFIG_CGROUP_BPF
++	atomic_set(&cgrp->lite_refcnt, 1);
++	INIT_WORK(&cgrp->release_work, cgroup_lite_release_workfn);
++#endif
+ }
+ 
+ static void init_cgroup_root(struct cgroupfs_root *root)
+@@ -1615,6 +1631,15 @@ static struct dentry *cgroup_mount(struct file_system_type *fs_type,
+ 		ret = allocate_cg_links(css_set_count, &tmp_cg_links);
+ 		if (ret)
+ 			goto unlock_drop;
++#ifdef CONFIG_CGROUP_BPF
++		if (test_bit(ROOT_CGROUP2_LITE, &root->flags)) {
++			ret = cgroup_bpf_inherit(root_cgrp);
++			if (ret) {
++				free_cg_links(&tmp_cg_links);
++				goto unlock_drop;
++			}
++		}
++#endif
+ 
+ 		ret = rebind_subsystems(root, root->subsys_bits);
+ 		if (ret == -EBUSY) {
+@@ -1658,6 +1683,19 @@ static struct dentry *cgroup_mount(struct file_system_type *fs_type,
+ 		cred = override_creds(&init_cred);
+ 		cgroup_populate_dir(root_cgrp);
+ 		revert_creds(cred);
++#ifdef CONFIG_CGROUP_BPF
++		if (test_bit(ROOT_CGROUP2_LITE, &root->flags)) {
++			/*
++			 * Sockets may point at the root at any time from now
++			 * on, so the hierarchy is never torn down: like
++			 * upstream's default hierarchy it lives until reboot
++			 * (umount only detaches the mount).
++			 */
++			atomic_inc(&sb->s_active);
++			smp_wmb();
++			cgroup2_lite_top = root_cgrp;
++		}
++#endif
+ 		mutex_unlock(&cgroup_root_mutex);
+ 		mutex_unlock(&cgroup_mutex);
+ 		mutex_unlock(&inode->i_mutex);
+@@ -1770,6 +1808,132 @@ static inline struct cgroup *__d_cgrp(struct dentry *dentry)
+ 	return dentry->d_fsdata;
+ }
+ 
++#ifdef CONFIG_CGROUP_BPF
++/*
++ * cgroup2-lite hosting cgroup-bpf: pins, socket association and the
++ * cgroup_mutex-protected attach/detach entry points used by bpf(2).
++ */
++struct cgroup *cgroup2_lite_top __read_mostly;
++
++static void cgroup_lite_release_workfn(struct work_struct *work)
++{
++	struct cgroup *cgrp = container_of(work, struct cgroup, release_work);
++
++	/* may sleep (static key, prog release): hence the work item */
++	cgroup_bpf_put(cgrp);
++	if (cgrp->parent)
++		cgroup_put(cgrp->parent);
++	kfree_rcu(cgrp, rcu_head);
++}
++
++void cgroup_get(struct cgroup *cgrp)
++{
++	WARN_ON_ONCE(!atomic_inc_not_zero(&cgrp->lite_refcnt));
++}
++
++/* may be called from softirq (socket free) */
++void cgroup_put(struct cgroup *cgrp)
++{
++	if (atomic_dec_and_test(&cgrp->lite_refcnt))
++		schedule_work(&cgrp->release_work);
++}
++
++struct cgroup *cgroup_get_from_fd(int fd)
++{
++	struct cgroup *cgrp = ERR_PTR(-EBADF);
++	struct dentry *dentry;
++	struct file *f = fget(fd);
++
++	if (!f)
++		return ERR_PTR(-EBADF);
++	dentry = f->f_path.dentry;
++	if (dentry->d_sb->s_op == &cgroup_ops && dentry->d_inode &&
++	    S_ISDIR(dentry->d_inode->i_mode)) {
++		struct cgroup *c = __d_cgrp(dentry);
++
++		mutex_lock(&cgroup_mutex);
++		if (!cgroup_is_lite(c)) {
++			cgrp = ERR_PTR(-EBADF);
++		} else if (cgroup_is_removed(c)) {
++			cgrp = ERR_PTR(-ENOENT);
++		} else {
++			cgroup_get(c);
++			cgrp = c;
++		}
++		mutex_unlock(&cgroup_mutex);
++	}
++	fput(f);
++	return cgrp;
++}
++
++/*
++ * Record (and pin) the cgroup2-lite cgroup of the current task in a new
++ * socket. A clone (sk_clone_lock copied the parent's pointer) shares the
++ * parent's cgroup, as upstream.
++ */
++void cgroup_sk_alloc(struct sock_cgroup_data *skcd)
++{
++	struct cgroup *top = ACCESS_ONCE(cgroup2_lite_top);
++	struct cg_cgroup_link *link;
++	struct css_set *cg;
++
++	if (skcd->cgrp) {
++		cgroup_get(skcd->cgrp);
++		return;
++	}
++	/* no hierarchy yet, or no meaningful task: leave it on the root */
++	if (!top || in_interrupt())
++		return;
++	smp_rmb();
++
++	/*
++	 * current's css_set holds a link to its lite cgroup, so that cgroup
++	 * can't be removed (and its pin can't drop to 0) while css_set_lock
++	 * keeps the links in place.
++	 */
++	rcu_read_lock();
++	read_lock(&css_set_lock);
++	cg = rcu_dereference(current->cgroups);
++	list_for_each_entry(link, &cg->cg_links, cg_link_list) {
++		if (link->cgrp->root == top->root) {
++			cgroup_get(link->cgrp);
++			skcd->cgrp = link->cgrp;
++			break;
++		}
++	}
++	read_unlock(&css_set_lock);
++	rcu_read_unlock();
++}
++
++void cgroup_sk_free(struct sock_cgroup_data *skcd)
++{
++	if (skcd->cgrp)
++		cgroup_put(skcd->cgrp);
++}
++
++int cgroup_bpf_attach(struct cgroup *cgrp, struct bpf_prog *prog,
++		      enum bpf_attach_type type, u32 flags)
++{
++	int ret;
++
++	mutex_lock(&cgroup_mutex);
++	ret = __cgroup_bpf_attach(cgrp, prog, type, flags);
++	mutex_unlock(&cgroup_mutex);
++	return ret;
++}
++
++int cgroup_bpf_detach(struct cgroup *cgrp, struct bpf_prog *prog,
++		      enum bpf_attach_type type, u32 flags)
++{
++	int ret;
++
++	mutex_lock(&cgroup_mutex);
++	ret = __cgroup_bpf_detach(cgrp, prog, type, flags);
++	mutex_unlock(&cgroup_mutex);
++	return ret;
++}
++#endif /* CONFIG_CGROUP_BPF */
++
+ static inline struct cftype *__d_cft(struct dentry *dentry)
+ {
+ 	return dentry->d_fsdata;
+@@ -3987,6 +4151,16 @@ static long cgroup_create(struct cgroup *parent, struct dentry *dentry,
+ 			ss->post_clone(cgrp);
+ 	}
+ 
++#ifdef CONFIG_CGROUP_BPF
++	if (cgroup_is_lite(cgrp)) {
++		err = cgroup_bpf_inherit(cgrp);
++		if (err)
++			goto err_destroy;
++		/* effective-program updates walk ->parent even after rmdir */
++		cgroup_get(parent);
++	}
++#endif
++
+ 	cgroup_lock_hierarchy(root);
+ 	list_add(&cgrp->sibling, &cgrp->parent->children);
+ 	cgroup_unlock_hierarchy(root);
+@@ -4015,6 +4189,12 @@ static long cgroup_create(struct cgroup *parent, struct dentry *dentry,
+ 	list_del(&cgrp->sibling);
+ 	cgroup_unlock_hierarchy(root);
+ 	root->number_of_cgroups--;
++#ifdef CONFIG_CGROUP_BPF
++	if (cgroup_is_lite(cgrp)) {
++		cgroup_bpf_put(cgrp);	/* nothing attached yet: frees arrays */
++		cgroup_put(parent);
++	}
++#endif
+ 
+  err_destroy:
+ 
+diff --git a/net/core/sock.c b/net/core/sock.c
+index 8f0779c7513..8ab4707f130 100644
+--- a/net/core/sock.c
++++ b/net/core/sock.c
+@@ -1208,6 +1208,9 @@ struct sock *sk_alloc(struct net *net, int family, gfp_t priority,
+ 		sock_update_classid(sk);
+ 		sock_update_netprioidx(sk);
+ 		sk_tx_queue_clear(sk);
++#ifdef CONFIG_CGROUP_BPF
++		cgroup_sk_alloc(&sk->sk_cgrp_data);
++#endif
+ 	}
+ 
+ 	return sk;
+@@ -1238,6 +1241,9 @@ static void __sk_free(struct sock *sk)
+ 		put_cred(sk->sk_peer_cred);
+ 	put_pid(sk->sk_peer_pid);
+ 	put_net(sock_net(sk));
++#ifdef CONFIG_CGROUP_BPF
++	cgroup_sk_free(&sk->sk_cgrp_data);
++#endif
+ 	sk_prot_free(sk->sk_prot_creator, sk);
+ }
+ 
+@@ -1295,6 +1301,10 @@ struct sock *sk_clone_lock(const struct sock *sk, const gfp_t priority)
+ 		struct sk_filter *filter;
+ 
+ 		sock_copy(newsk, sk);
++#ifdef CONFIG_CGROUP_BPF
++		/* shares (and pins) the listener's cgroup */
++		cgroup_sk_alloc(&newsk->sk_cgrp_data);
++#endif
+ 
+ 		newsk->sk_prot_creator = sk->sk_prot;
+ 
