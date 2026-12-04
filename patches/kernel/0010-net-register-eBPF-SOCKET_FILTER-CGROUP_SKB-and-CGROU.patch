@@ -1,8 +1,8 @@
 From fc1895f82406f9d309b375bc284bd5f0488b047e Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:43:01 +0100
-Subject: [PATCH 10/12] net: register eBPF SOCKET_FILTER, CGROUP_SKB and
- CGROUP_SOCK programs
+Subject: [PATCH] net: register eBPF SOCKET_FILTER, CGROUP_SKB and CGROUP_SOCK
+ programs
 
 Adapts the imported a6010 program-type code to 3.4 and builds it with
 CONFIG_BPF_SYSCALL:

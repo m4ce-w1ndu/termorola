@@ -1,7 +1,7 @@
 From 403b86070215a23126b38c04e151321ded610497 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:36:39 +0100
-Subject: [PATCH 08/12] net: import eBPF program types from the a6010 filter.c
+Subject: [PATCH] net: import eBPF program types from the a6010 filter.c
  (verbatim)
 
 Verbatim slices of net/core/filter.c from

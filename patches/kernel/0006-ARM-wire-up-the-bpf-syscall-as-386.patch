@@ -1,7 +1,7 @@
 From e6ec16f2f3f959a0c5ed7ef2a81902308268af5e Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:19:03 +0100
-Subject: [PATCH 06/12] ARM: wire up the bpf syscall as 386
+Subject: [PATCH] ARM: wire up the bpf syscall as 386
 
 Same number as upstream ARM (__NR_bpf = 386), so unmodified userspace
 (bionic, Android's libbpf_android) reaches it. 386 is the first free slot

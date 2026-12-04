@@ -1,8 +1,7 @@
 From b10aa6a025fa627b238175782071142bfd97d18b Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:43:01 +0100
-Subject: [PATCH 09/12] bpf: cgroup: host cgroup-bpf on the cgroup2-lite
- hierarchy
+Subject: [PATCH] bpf: cgroup: host cgroup-bpf on the cgroup2-lite hierarchy
 
 Upstream cgroup-bpf (4.10) hangs programs off cgroup v2 cgroups and
 records each socket's v2 cgroup at creation. On this kernel the v2

@@ -1,8 +1,7 @@
 From 21d0075f22d1eec51cd17978c6b56ed82998b09d Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:18:15 +0100
-Subject: [PATCH 02/12] bpf: import eBPF core from the a6010 3.10 backport
- (verbatim)
+Subject: [PATCH] bpf: import eBPF core from the a6010 3.10 backport (verbatim)
 
 Unmodified copies of the eBPF core from
 acroreiser/android_kernel_lenovo_a6010 branch lineage-22.2 (66ae52eb7736),

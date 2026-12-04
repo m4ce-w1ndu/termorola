@@ -1,8 +1,8 @@
 From 4303b1583d343fc1df2d0744c8fb0fbd3fefe343 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:19:03 +0100
-Subject: [PATCH 05/12] bpf: build the eBPF core on 3.4, beside the untouched
- classic BPF
+Subject: [PATCH] bpf: build the eBPF core on 3.4, beside the untouched classic
+ BPF
 
 Upstream turned classic BPF into a front end for eBPF (the 2014 "net:
 filter:" series). Android only needs eBPF through bpf(2), cgroup hooks,
