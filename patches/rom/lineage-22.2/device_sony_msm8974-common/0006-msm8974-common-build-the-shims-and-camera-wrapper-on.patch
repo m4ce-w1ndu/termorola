@@ -1,0 +1,51 @@
+From 4c95a56925f6a50f67bcd568735715c3c05bd876 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:33:49 +0100
+Subject: [PATCH] msm8974-common: build the shims and camera wrapper on Android
+ 15
+
+- libshims/signal.h: bionic no longer ships android/legacy_signal_inlines.h
+  (it only mattered below API 21)
+- CameraWrapper: String8::string() is gone, use c_str()
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ camera/CameraWrapper.cpp | 4 ++--
+ libshims/signal.h        | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/camera/CameraWrapper.cpp b/camera/CameraWrapper.cpp
+index b61ec62..7162251 100644
+--- a/camera/CameraWrapper.cpp
++++ b/camera/CameraWrapper.cpp
+@@ -258,7 +258,7 @@ static char *camera_fixup_getparams(int __attribute__((unused)) id,
+     }
+ 
+     String8 strParams = params.flatten();
+-    char *ret = strdup(strParams.string());
++    char *ret = strdup(strParams.c_str());
+ 
+     ALOGV("%s: get parameters fixed up", __FUNCTION__);
+     return ret;
+@@ -339,7 +339,7 @@ static char *camera_fixup_setparams(int __attribute__((unused)) id,
+     params.dump();
+ 
+     String8 strParams = params.flatten();
+-    char *ret = strdup(strParams.string());
++    char *ret = strdup(strParams.c_str());
+ 
+     ALOGV("%s: fixed parameters:", __FUNCTION__);
+     return ret;
+diff --git a/libshims/signal.h b/libshims/signal.h
+index 295f42c..8e21b10 100644
+--- a/libshims/signal.h
++++ b/libshims/signal.h
+@@ -111,6 +111,6 @@ int sigwaitinfo(const sigset_t* __set, siginfo_t* __info) __INTRODUCED_IN(23);
+ 
+ __END_DECLS
+ 
+-#include <android/legacy_signal_inlines.h>
++/* Termorola: Android 15 bionic dropped legacy_signal_inlines.h (pre-API-21 only). */
+ 
+ #endif

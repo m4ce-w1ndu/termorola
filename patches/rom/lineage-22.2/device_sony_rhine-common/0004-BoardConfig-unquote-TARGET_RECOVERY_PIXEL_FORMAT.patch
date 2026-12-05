@@ -1,0 +1,27 @@
+From d496d508ce48e4e673bfcd2038be76d3d3a2df0d Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:25:42 +0100
+Subject: [PATCH] BoardConfig: unquote TARGET_RECOVERY_PIXEL_FORMAT
+
+Soong now writes the value into a JSON string itself; the extra quotes
+produce invalid JSON (soong.<product>.extra.variables).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ BoardConfigCommon.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index eed1d96..eaf9794 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -120,7 +120,7 @@ BOARD_ROOT_EXTRA_FOLDERS := \
+ 
+ # Recovery
+ TARGET_RECOVERY_FSTAB := device/sony/rhine-common/rootdir/fstab.full
+-TARGET_RECOVERY_PIXEL_FORMAT := "RGBX_8888"
++TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
+ BOARD_HAS_NO_SELECT_BUTTON := true
+ BOARD_USE_CUSTOM_RECOVERY_FONT := \"roboto_23x41.h\"
+ 

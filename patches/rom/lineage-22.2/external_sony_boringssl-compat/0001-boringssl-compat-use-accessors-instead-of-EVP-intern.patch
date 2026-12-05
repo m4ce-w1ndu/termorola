@@ -1,0 +1,97 @@
+From 7753e33e63777c2134a736c3628ba0da723cd706 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:33:49 +0100
+Subject: [PATCH] boringssl-compat: use accessors instead of EVP internals
+
+Android 15's BoringSSL makes EVP_PKEY and EVP_CIPHER opaque. Use
+EVP_PKEY_id/EVP_PKEY_get0_RSA, EVP_CIPHER_flags(EVP_CIPHER_CTX_cipher())
+and EVP_CIPHER_CTX_key_length; behaviour is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+Change-Id: I07d1bd61b00dad759d35cc8696e6b4dbd4a41fcd
+---
+ p_dec.c  | 4 ++--
+ p_enc.c  | 4 ++--
+ p_open.c | 4 ++--
+ p_seal.c | 4 ++--
+ 4 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/p_dec.c b/p_dec.c
+index 5d9fe6c..3ec01e4 100644
+--- a/p_dec.c
++++ b/p_dec.c
+@@ -73,14 +73,14 @@ int EVP_PKEY_decrypt_old(unsigned char *key, const unsigned char *ek, int ekl,
+ 	int ret= -1;
+ 	
+ #ifndef OPENSSL_NO_RSA
+-	if (priv->type != EVP_PKEY_RSA)
++	if (EVP_PKEY_id(priv) != EVP_PKEY_RSA)
+ 		{
+ #endif
+ 		EVPerr(EVP_F_EVP_PKEY_DECRYPT_OLD,EVP_R_PUBLIC_KEY_NOT_RSA);
+ #ifndef OPENSSL_NO_RSA
+ 		goto err;
+         }
+-	ret=RSA_private_decrypt(ekl,ek,key,priv->pkey.rsa,RSA_PKCS1_PADDING);
++	ret=RSA_private_decrypt(ekl,ek,key,EVP_PKEY_get0_RSA(priv),RSA_PKCS1_PADDING);
+ err:
+ #endif
+ 	return(ret);
+diff --git a/p_enc.c b/p_enc.c
+index 58cea5a..6b21d0b 100644
+--- a/p_enc.c
++++ b/p_enc.c
+@@ -73,14 +73,14 @@ int EVP_PKEY_encrypt_old(unsigned char *ek, const unsigned char *key, int key_le
+ 	int ret=0;
+ 	
+ #ifndef OPENSSL_NO_RSA
+-	if (pubk->type != EVP_PKEY_RSA)
++	if (EVP_PKEY_id(pubk) != EVP_PKEY_RSA)
+ 		{
+ #endif
+ 		EVPerr(EVP_F_EVP_PKEY_ENCRYPT_OLD,EVP_R_PUBLIC_KEY_NOT_RSA);
+ #ifndef OPENSSL_NO_RSA
+ 		goto err;
+ 		}
+-	ret=RSA_public_encrypt(key_len,key,ek,pubk->pkey.rsa,RSA_PKCS1_PADDING);
++	ret=RSA_public_encrypt(key_len,key,ek,EVP_PKEY_get0_RSA(pubk),RSA_PKCS1_PADDING);
+ err:
+ #endif
+ 	return(ret);
+diff --git a/p_open.c b/p_open.c
+index c9afee4..5bf2d55 100644
+--- a/p_open.c
++++ b/p_open.c
+@@ -89,13 +89,13 @@ int EVP_OpenInit(EVP_CIPHER_CTX *ctx, const EVP_CIPHER *type,
+ 
+ 	if(!priv) return 1;
+ 
+-	if (priv->type != EVP_PKEY_RSA)
++	if (EVP_PKEY_id(priv) != EVP_PKEY_RSA)
+ 		{
+ 		EVPerr(EVP_F_EVP_OPENINIT,EVP_R_PUBLIC_KEY_NOT_RSA);
+ 		goto err;
+                 }
+ 
+-	size=RSA_size(priv->pkey.rsa);
++	size=RSA_size(EVP_PKEY_get0_RSA(priv));
+ 	key=(unsigned char *)OPENSSL_malloc(size+2);
+ 	if (key == NULL)
+ 		{
+diff --git a/p_seal.c b/p_seal.c
+index 38ffef2..94457cb 100644
+--- a/p_seal.c
++++ b/p_seal.c
+@@ -70,9 +70,9 @@
+ 
+ int EVP_CIPHER_CTX_rand_key(EVP_CIPHER_CTX *ctx, unsigned char *key)
+ 	{
+-	if (ctx->cipher->flags & EVP_CIPH_RAND_KEY)
++	if (EVP_CIPHER_flags(EVP_CIPHER_CTX_cipher(ctx)) & EVP_CIPH_RAND_KEY)
+ 		return EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_RAND_KEY, 0, key);
+-	if (RAND_bytes(key, ctx->key_len) <= 0)
++	if (RAND_bytes(key, EVP_CIPHER_CTX_key_length(ctx)) <= 0)
+ 		return 0;
+ 	return 1;
+ 	}

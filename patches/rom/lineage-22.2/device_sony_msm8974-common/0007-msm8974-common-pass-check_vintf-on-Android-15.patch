@@ -1,0 +1,88 @@
+From c6ebbf756c7971181756ee33a896d7bbc33e7e65 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:33:49 +0100
+Subject: [PATCH] msm8974-common: pass check_vintf on Android 15
+
+- drop configstore@1.1 from the manifest: nothing installs it and the
+  Android 15 framework no longer reads it
+- add a device framework matrix for the legacy HIDL HALs the framework
+  still uses but no FCM >= 5 lists (light 2.0, vibrator 1.0, radio
+  IOemHook), and opt into Lineage's matrix (livedisplay 2.0, touch 1.0)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ BoardConfigCommon.mk               |  3 +++
+ framework_compatibility_matrix.xml | 31 ++++++++++++++++++++++++++++++
+ treble-manifest.xml                |  9 ---------
+ 3 files changed, 34 insertions(+), 9 deletions(-)
+ create mode 100644 framework_compatibility_matrix.xml
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 83a67c5..fa8921f 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -160,3 +160,6 @@ ifneq ($(BOARD_HAVE_RADIO),false)
+     DEVICE_MANIFEST_FILE += device/sony/msm8974-common/treble-manifest-radio.xml
+ endif
+ PRODUCT_ENFORCE_VINTF_MANIFEST_OVERRIDE := true
++DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
++    device/sony/msm8974-common/framework_compatibility_matrix.xml \
++    vendor/lineage/config/device_framework_matrix.xml
+diff --git a/framework_compatibility_matrix.xml b/framework_compatibility_matrix.xml
+new file mode 100644
+index 0000000..c37ea7f
+--- /dev/null
++++ b/framework_compatibility_matrix.xml
+@@ -0,0 +1,31 @@
++<!--
++    Termorola: legacy HIDL HALs this device still serves that Android 15's framework
++    compatibility matrices (FCM level 5 and up) no longer list. The framework still
++    talks to all of them (LightsService JNI, libvibratorservice, rild's OEM hook).
++-->
++<compatibility-matrix version="1.0" type="framework">
++    <hal format="hidl" optional="true">
++        <name>android.hardware.light</name>
++        <version>2.0</version>
++        <interface>
++            <name>ILight</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
++    <hal format="hidl" optional="true">
++        <name>android.hardware.vibrator</name>
++        <version>1.0</version>
++        <interface>
++            <name>IVibrator</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
++    <hal format="hidl" optional="true">
++        <name>android.hardware.radio.deprecated</name>
++        <version>1.0</version>
++        <interface>
++            <name>IOemHook</name>
++            <instance>slot1</instance>
++        </interface>
++    </hal>
++</compatibility-matrix>
+diff --git a/treble-manifest.xml b/treble-manifest.xml
+index 64a4aa7..b48cbfd 100644
+--- a/treble-manifest.xml
++++ b/treble-manifest.xml
+@@ -44,15 +44,6 @@
+             <instance>legacy/0</instance>
+         </interface>
+     </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.configstore</name>
+-        <transport>hwbinder</transport>
+-        <version>1.1</version>
+-        <interface>
+-            <name>ISurfaceFlingerConfigs</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="hidl">
+         <name>android.hardware.gnss</name>
+         <transport>hwbinder</transport>

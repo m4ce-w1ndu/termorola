@@ -1,0 +1,24 @@
+From c985ed270876779bd430adcaee021d89a2527265 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 09:46:35 +0100
+Subject: [PATCH] legacy-common: define sysfs_disk_stat
+
+file_contexts labels the eMMC block stat nodes sysfs_disk_stat, a type
+AOSP has since dropped; checkfc rejects vendor_file_contexts without it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ legacy-common/file.te | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/legacy-common/file.te b/legacy-common/file.te
+index fd0ce04..af30f88 100644
+--- a/legacy-common/file.te
++++ b/legacy-common/file.te
+@@ -1,2 +1,5 @@
+ type debugfs_rmt, debugfs_type, fs_type;
+ type sysfs_runtime_status, sysfs_type, fs_type;
++
++# Termorola: AOSP no longer defines this (eMMC block stat nodes, file_contexts)
++type sysfs_disk_stat, fs_type, sysfs_type;

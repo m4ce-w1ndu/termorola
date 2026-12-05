@@ -1,0 +1,36 @@
+From 99536b45a60dd66d85c412d03d77e98993f56a45 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:25:42 +0100
+Subject: [PATCH] treble-manifest: target FCM level 5
+
+Android 15 ships no 'legacy' framework compatibility matrix (the oldest is
+level 5), so check_vintf fails with 'Cannot find framework matrix at FCM
+version legacy'.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ treble-manifest-radio.xml | 2 +-
+ treble-manifest.xml       | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/treble-manifest-radio.xml b/treble-manifest-radio.xml
+index 87bbbc9..73b7251 100644
+--- a/treble-manifest-radio.xml
++++ b/treble-manifest-radio.xml
+@@ -1,4 +1,4 @@
+-<manifest version="1.0" type="device" target-level="legacy">
++<manifest version="1.0" type="device" target-level="5">
+     <hal format="hidl">
+         <name>android.hardware.radio</name>
+         <transport>hwbinder</transport>
+diff --git a/treble-manifest.xml b/treble-manifest.xml
+index ced7b9a..64a4aa7 100644
+--- a/treble-manifest.xml
++++ b/treble-manifest.xml
+@@ -1,4 +1,4 @@
+-<manifest version="1.0" type="device" target-level="legacy">
++<manifest version="1.0" type="device" target-level="5">
+     <hal format="hidl">
+         <name>android.hardware.audio</name>
+         <transport>hwbinder</transport>

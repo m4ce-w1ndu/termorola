@@ -1,0 +1,39 @@
+From 62ec4a320ee7ae87611fe28f9f5c55989c18b6b6 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:25:25 +0100
+Subject: [PATCH] vfs: guard the uapi RENAME_* flags against libc's definitions
+
+Android 15's bionic <stdio.h> defines RENAME_NOREPLACE/EXCHANGE/WHITEOUT
+as (1<<0) etc. Our <linux/fs.h> spells them (1 << 0), which clang treats
+as a different definition, so any 22.2 code that includes both (msm8974
+gralloc mapper.cpp) fails with -Werror,-Wmacro-redefined. The values are
+identical; skip ours when libc already defined them.
+
+Tested: 22.2 build of gralloc.msm8974 with the regenerated headers.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ include/linux/fs.h | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/include/linux/fs.h b/include/linux/fs.h
+index 591368d878d..b437640ece6 100644
+--- a/include/linux/fs.h
++++ b/include/linux/fs.h
+@@ -36,9 +36,15 @@
+ #define SEEK_HOLE	4	/* seek to the next hole */
+ #define SEEK_MAX	SEEK_HOLE
+ 
++/*
++ * Termorola: bionic's <stdio.h> defines these too, spelled (1<<0); guard so userspace
++ * that includes both (Android 15 builds with -Werror) doesn't see a redefinition.
++ */
++#ifndef RENAME_NOREPLACE
+ #define RENAME_NOREPLACE	(1 << 0)	/* Don't overwrite target */
+ #define RENAME_EXCHANGE		(1 << 1)	/* Exchange source and dest */
+ #define RENAME_WHITEOUT		(1 << 2)	/* Whiteout source */
++#endif
+ 
+ struct fstrim_range {
+ 	__u64 start;

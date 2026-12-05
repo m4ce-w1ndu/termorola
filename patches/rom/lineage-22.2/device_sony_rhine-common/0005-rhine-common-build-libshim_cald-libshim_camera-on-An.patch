@@ -1,0 +1,67 @@
+From c0c45cb148602198f4527782894852a109d1b314 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:33:49 +0100
+Subject: [PATCH] rhine-common: build libshim_cald/libshim_camera on Android 15
+
+- SharedBuffer.h moved to system/core/libutils/binder
+- String8::string() is gone, use c_str()
+- SensorEventQueue now takes the SensorManager and a String8 package name;
+  the manager is only consulted for sensor names in trace output
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ libshims/Android.mk                    | 4 +++-
+ libshims/gui/SensorManager.cpp         | 3 ++-
+ libshims/ui/GraphicBufferAllocator.cpp | 2 +-
+ 3 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/libshims/Android.mk b/libshims/Android.mk
+index 791356c..9612be9 100644
+--- a/libshims/Android.mk
++++ b/libshims/Android.mk
+@@ -25,7 +25,8 @@ LOCAL_SRC_FILES := \
+ 
+ LOCAL_C_INCLUDES := \
+     $(LOCAL_PATH)/include \
+-    system/core/libutils
++    system/core/libutils \
++    system/core/libutils/binder
+ 
+ LOCAL_SHARED_LIBRARIES := \
+     libcutils \
+@@ -67,6 +68,7 @@ LOCAL_SRC_FILES := \
+ LOCAL_C_INCLUDES := \
+     $(LOCAL_PATH)/include \
+     system/core/libutils \
++    system/core/libutils/binder \
+     system/core/libgrallocusage/include \
+     frameworks/native/libs/vr/libdvr/include
+ 
+diff --git a/libshims/gui/SensorManager.cpp b/libshims/gui/SensorManager.cpp
+index dc91555..c23dc55 100644
+--- a/libshims/gui/SensorManager.cpp
++++ b/libshims/gui/SensorManager.cpp
+@@ -162,7 +162,8 @@ sp<SensorEventQueue> SensorManager::createEventQueue()
+             ALOGE("createEventQueue: connection is NULL. SensorService died.");
+             continue;
+         }
+-        queue = new SensorEventQueue(connection);
++        // Android 15 ctor; the manager is only used for trace-only sensor-name lookups.
++        queue = new SensorEventQueue(connection, *this, String8(gPackageName));
+         break;
+     }
+     return queue;
+diff --git a/libshims/ui/GraphicBufferAllocator.cpp b/libshims/ui/GraphicBufferAllocator.cpp
+index 4f93fb6..640f39b 100644
+--- a/libshims/ui/GraphicBufferAllocator.cpp
++++ b/libshims/ui/GraphicBufferAllocator.cpp
+@@ -87,7 +87,7 @@ void GraphicBufferAllocator::dumpToSystemLog()
+ {
+     String8 s;
+     GraphicBufferAllocator::getInstance().dump(s);
+-    ALOGD("%s", s.string());
++    ALOGD("%s", s.c_str());
+ }
+ 
+ status_t GraphicBufferAllocator::alloc(uint32_t width, uint32_t height,
