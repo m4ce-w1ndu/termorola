@@ -20,7 +20,8 @@ It sits in the RAM-booted 18.1 recovery. It is a blank test device: reflash free
 5. Then microG, RAM baseline, slimming (`README.md`).
 
 **Files only on the old desktop** (not in git; copy if you need them):
-- `out/flashkit/` (3 GB): fastboot 29 (Linux), 18.1 boot/system/**recovery**, latest 22.2
+- `prebuilt-host/` (in git): `fastboot-29` and `recovery-18.1-amami.img`, enough to flash and read logs.
+- `out/flashkit/` (3 GB, desktop only): fastboot 29 (Linux), 18.1 boot/system/**recovery**, latest 22.2
   boot/system/recovery/boot-watchdog. The 18.1 recovery is what reads logs; without it you need an
   18.1 amami recovery from somewhere.
 - Raw logs: `out/last_kmsg_22_*.txt`, `out/bootlog*/` (logcat + tombstones). Excerpts with the
@@ -28,10 +29,10 @@ It sits in the RAM-booted 18.1 recovery. It is a blank test device: reflash free
 
 **Read-the-log loop** (no adb on 22.2 needed):
 ```sh
-export ANDROID_SERIAL=<serial>; F="<fastboot 29> -s $ANDROID_SERIAL"
+export ANDROID_SERIAL=<serial>; F="prebuilt-host/fastboot-29 -s $ANDROID_SERIAL"
 # boot fails or watchdog fires -> phone lands in fastboot by itself (if it loops instead: hold Vol Up
 # when the LED lights -> FOTAKernel recovery; if it is frozen: Power+Vol Up, let go at the 1st vibration)
-$F boot out/flashkit/181/recovery.img
+$F boot prebuilt-host/recovery-18.1-amami.img
 adb reconnect offline                       # once; then `adb devices` shows `recovery`
 adb shell cat /proc/last_kmsg > last_kmsg.txt
 adb shell 'mkdir -p /data; mount -t ext4 /dev/block/platform/msm_sdcc.1/by-name/userdata /data'
