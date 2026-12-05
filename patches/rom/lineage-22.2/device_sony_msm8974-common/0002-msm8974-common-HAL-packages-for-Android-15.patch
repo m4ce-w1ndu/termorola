@@ -1,0 +1,80 @@
+From d6f24abdde2c81995eca5af13fa2c59561d5c15c Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:39:58 +0100
+Subject: [PATCH] msm8974-common: HAL packages for Android 15
+
+- gnss: the legacy-named 1.0 packages are gone; android.hardware.gnss@1.0
+  impl/service (the default implementation still wraps the gps.* HAL).
+- wifi: the HIDL 1.0 service is gone; use the AIDL android.hardware.wifi-service.
+- usb: no USB HAL. 22.2 has only the AIDL example, and the 3.4 kernel has
+  nothing for it to manage; gadget modes are set by init.
+- nfc: dropped (see rhine-common), including its VINTF entry.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ hidl.mk             | 12 +++++-------
+ treble-manifest.xml |  9 ---------
+ 2 files changed, 5 insertions(+), 16 deletions(-)
+
+diff --git a/hidl.mk b/hidl.mk
+index 965290c..2963d64 100644
+--- a/hidl.mk
++++ b/hidl.mk
+@@ -37,8 +37,8 @@ PRODUCT_PACKAGES += \
+ 
+ # GPS
+ PRODUCT_PACKAGES += \
+-    android.hardware.gnss@1.0-impl.legacy \
+-    android.hardware.gnss@1.0-service.legacy
++    android.hardware.gnss@1.0-impl \
++    android.hardware.gnss@1.0-service
+ 
+ # Health
+ PRODUCT_PACKAGES += \
+@@ -69,8 +69,6 @@ PRODUCT_PACKAGES += \
+     netutils-wrapper-1.0
+ 
+ # NFC
+-PRODUCT_PACKAGES += \
+-    android.hardware.nfc@1.0-impl
+ 
+ # Power
+ PRODUCT_PACKAGES += \
+@@ -91,8 +89,8 @@ PRODUCT_PACKAGES += \
+    android.hardware.thermal@1.0-service
+ 
+ # USB
+-PRODUCT_PACKAGES += \
+-	android.hardware.usb@1.0-service.basic
++# USB HAL: none (Termorola). Gadget modes are driven by init (sys.usb.config);
++# the 3.4 kernel has no Type-C/role-switch nodes for a USB HAL to manage.
+ 
+ # Vibrator
+ PRODUCT_PACKAGES += \
+@@ -100,4 +98,4 @@ PRODUCT_PACKAGES += \
+ 
+ # WiFi
+ PRODUCT_PACKAGES += \
+-	android.hardware.wifi@1.0-service
++	android.hardware.wifi-service
+diff --git a/treble-manifest.xml b/treble-manifest.xml
+index 0b997d8..ced7b9a 100644
+--- a/treble-manifest.xml
++++ b/treble-manifest.xml
+@@ -143,15 +143,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.nfc</name>
+-        <transport arch="32">passthrough</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>INfc</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="hidl">
+         <name>android.hardware.renderscript</name>
+         <transport arch="32">passthrough</transport>

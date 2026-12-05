@@ -11,10 +11,13 @@
   <remote name="lin18"  fetch="https://github.com/lin18-microG" />
   <remote name="togari" fetch="https://github.com/sony-togari-dev" />
   <remote name="ul"     fetch="https://github.com/LineageOS-UL" />
+  <remote name="aicp"   fetch="https://github.com/AICP" />
 
   <project path="device/sony/amami"          name="android_device_sony_amami"          remote="lin18"  revision="lineage-18.1" />
   <project path="device/sony/rhine-common"   name="android_device_sony_rhine-common"   remote="togari" revision="lineage-21.0" />
   <project path="device/sony/msm8974-common" name="android_device_sony_msm8974-common" remote="togari" revision="lineage-21.0" />
+  <!-- init_sony (FOTAKernel recovery on key press), keycheck, extract_ramdisk -->
+  <project path="device/sony/common-caf"     name="device_sony_common"                 remote="aicp"   revision="r11.1-caf" />
   <project path="vendor/sony"                name="proprietary_vendor_sony"            remote="togari" revision="lineage-21.0" clone-depth="1" />
 
   <project path="hardware/qcom-caf/msm8974/display" name="android_hardware_qcom_display" remote="ul" revision="lineage-21.0-caf-msm8974" />

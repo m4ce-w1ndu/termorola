@@ -1,0 +1,58 @@
+From 32a5c1fb3a662cd3a1ea0524bfbb19f9e15857c4 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:33:12 +0100
+Subject: [PATCH] msm8974-common: rename the RIL audioclient shim to
+ libshim_audioclient
+
+LineageOS 22.2's hardware/lineage/compat now ships its own
+libaudioclient_shim (an AudioTrack constructor shim), which collides with
+ours. Ours only provides AudioSystem::setErrorCallback for
+libril-qc-qmi-1.so; give it a distinct name.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ BoardConfigCommon.mk | 2 +-
+ libshims/Android.mk  | 2 +-
+ msm8974.mk           | 2 +-
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 1795bfa..83a67c5 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -152,7 +152,7 @@ BOARD_VENDOR_SEPOLICY_DIRS += \
+ 
+ # Shims
+ TARGET_LD_SHIM_LIBS += \
+-    /system/vendor/lib/libril-qc-qmi-1.so|libaudioclient_shim.so
++    /system/vendor/lib/libril-qc-qmi-1.so|libshim_audioclient.so
+ 
+ # Treble
+ DEVICE_MANIFEST_FILE := device/sony/msm8974-common/treble-manifest.xml
+diff --git a/libshims/Android.mk b/libshims/Android.mk
+index 43858ab..6520f95 100644
+--- a/libshims/Android.mk
++++ b/libshims/Android.mk
+@@ -34,7 +34,7 @@ include $(BUILD_SHARED_LIBRARY)
+ 
+ include $(CLEAR_VARS)
+ LOCAL_SRC_FILES := libaudioclient_shim.cpp
+-LOCAL_MODULE := libaudioclient_shim
++LOCAL_MODULE := libshim_audioclient
+ LOCAL_MODULE_CLASS := SHARED_LIBRARIES
+ LOCAL_SHARED_LIBRARIES := libaudioclient
+ # LOCAL_VENDOR_MODULE := true
+diff --git a/msm8974.mk b/msm8974.mk
+index 0c18f5d..6320812 100644
+--- a/msm8974.mk
++++ b/msm8974.mk
+@@ -152,7 +152,7 @@ PRODUCT_PACKAGES += \
+ 
+ # RIL
+ PRODUCT_PACKAGES += \
+-    libaudioclient_shim
++    libshim_audioclient
+ 
+ # Seccomp
+ PRODUCT_COPY_FILES += \
