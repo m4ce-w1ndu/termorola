@@ -1,0 +1,35 @@
+From 9d76925e69570c0eae3fc22d675b927260e3a679 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:34:46 +0100
+Subject: [PATCH] lineage_amami: use Soong's build.prop override keys
+
+gen_build_prop only accepts product_config keys (DeviceProduct,
+BuildDesc, BuildFingerprint) and aborts on the old PRODUCT_NAME /
+PRIVATE_BUILD_DESC overrides; BUILD_FINGERPRINT is no longer read.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ lineage_amami.mk | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/lineage_amami.mk b/lineage_amami.mk
+index a00429e..0fa5ef5 100644
+--- a/lineage_amami.mk
++++ b/lineage_amami.mk
+@@ -3,10 +3,11 @@ $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
+ 
+ $(call inherit-product, device/sony/amami/full_amami.mk)
+ 
+-PRODUCT_BUILD_PROP_OVERRIDES += PRODUCT_NAME=D5503
+-PRODUCT_BUILD_PROP_OVERRIDES += PRIVATE_BUILD_DESC="D5503-user 5.1.1 14.6.A.1.236 2031203603 release-keys"
+-
+-BUILD_FINGERPRINT := Sony/D5503/D5503:5.1.1/14.6.A.1.236/2031203603:user/release-keys
++# Soong's gen_build_prop keys (PRODUCT_NAME/PRIVATE_BUILD_DESC/BUILD_FINGERPRINT are gone)
++PRODUCT_BUILD_PROP_OVERRIDES += \
++    DeviceProduct=D5503 \
++    BuildDesc="D5503-user 5.1.1 14.6.A.1.236 2031203603 release-keys" \
++    BuildFingerprint=Sony/D5503/D5503:5.1.1/14.6.A.1.236/2031203603:user/release-keys
+ 
+ PRODUCT_NAME := lineage_amami
+ PRODUCT_DEVICE := amami
