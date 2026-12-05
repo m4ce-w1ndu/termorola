@@ -17,6 +17,20 @@ machine, and what to do next.
   battery was nearly flat during those attempts (red LED), so they prove nothing.
 - Phone state when handed off: 18.1 (`out/bonsai-boot.img` + 18.1 system) flashed, booting, battery ~50%.
 
+## Latest (15:20)
+
+- **Second-stage init runs on our kernel.** Captured log (`last_kmsg`, read from 22.2 recovery after
+  `adb reconnect offline`): SELinux policy loads (unknown classes denied), init parses all rc files,
+  `/cache` mounts as ext4, then the **kernel panicked in f2fs** (`update_sit_entry`, on fdatasync to
+  `/data`): Android 15 formats f2fs with extra_attr/quota/verity/encrypt, which the 3.4 driver mounts
+  anyway and corrupts. Fixed in rhine-common `187be5a` (ext4-only `/data`).
+- Retested with that fix (watchdog boot image flashed as boot, 22.2 system, userdata erased, 15:16):
+  no USB and no return to fastboot within 5 min, so either a fast panic/reboot loop (which never reaches
+  the 180 s watchdog) or a kernel freeze. **Unknown which; the phone needs eyes/hands first.**
+  If it is looping: hold Vol Up during the loop -> fastboot -> `fastboot boot` the 22.2 `recovery.img`
+  -> `adb reconnect offline` (22.2 recovery's adb comes up offline) -> `adb shell cat /proc/last_kmsg`.
+- Note: in recovery, `adb` shows `offline` until `adb reconnect offline`.
+
 ## Next steps
 
 1. Find the second-stage failure with the 22.2 system:

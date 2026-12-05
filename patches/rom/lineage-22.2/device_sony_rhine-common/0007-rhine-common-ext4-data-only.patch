@@ -1,0 +1,49 @@
+From 187be5ac68de00d65e071b0a05e909c0bc1a3292 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 15:12:36 +0100
+Subject: [PATCH] rhine-common: ext4 /data only
+
+The first 22.2 boot that reached second-stage init panicked the kernel
+in f2fs update_sit_entry() on the first fdatasync to /data. Android 15
+formats f2fs with extra_attr, project_quota, quota, verity and encrypt;
+the 3.4 f2fs driver doesn't check feature flags, mounts it anyway and
+corrupts it. Android 15's ext4 format (no metadata_csum or project quota
+unless the fstab asks) only uses features 3.4 supports. Drop the f2fs
+alternative entirely, or an existing bad f2fs /data would be mounted
+again and panic.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ rootdir/fstab.full | 2 +-
+ rootdir/fstab.qcom | 4 +++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/rootdir/fstab.full b/rootdir/fstab.full
+index 1445e4d..4768902 100644
+--- a/rootdir/fstab.full
++++ b/rootdir/fstab.full
+@@ -8,7 +8,7 @@
+ /dev/block/platform/msm_sdcc.1/by-name/system      /system    ext4  ro,barrier=1                                   wait
+ /dev/block/platform/msm_sdcc.1/by-name/cache       /cache     f2fs  noatime,nosuid,nodev,rw,inline_xattr                                      wait,check
+ /dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check
+-/dev/block/platform/msm_sdcc.1/by-name/userdata    /data      f2fs  noatime,nosuid,nodev,rw,inline_xattr                                      wait,check,formattable,encryptable=footer,length=-16384
++# Termorola: no f2fs /data on the 3.4 kernel (see fstab.qcom)
+ /dev/block/platform/msm_sdcc.1/by-name/userdata    /data      ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,encryptable=footer,length=-16384
+ tmpfs                                              /idd       tmpfs size=8M,nosuid,nodev,noatime,noexec                                       defaults,notrim
+ /dev/block/platform/msm_sdcc.1/by-name/apps_log    /misc      emmc  defaults                                                                  defaults
+diff --git a/rootdir/fstab.qcom b/rootdir/fstab.qcom
+index 14b82fc..a112e7e 100644
+--- a/rootdir/fstab.qcom
++++ b/rootdir/fstab.qcom
+@@ -11,7 +11,9 @@
+ /dev/block/platform/msm_sdcc.1/by-name/FOTAKernel  /recovery  emmc  defaults                                       recoveryonly
+ /dev/block/platform/msm_sdcc.1/by-name/cache       /cache     f2fs  noatime,nosuid,nodev,rw,inline_xattr                                      wait,check
+ /dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check
+-/dev/block/platform/msm_sdcc.1/by-name/userdata    /data      f2fs  noatime,nosuid,nodev,rw,inline_xattr                                      wait,check,formattable
++# Termorola: no f2fs /data. Android 15 formats f2fs with extra_attr/quota/verity/encrypt, which the
++# 3.4 f2fs driver mounts anyway and then panics on (update_sit_entry). ext4 as formatted by
++# Android 15 (no metadata_csum or project quota unless asked) is fine on 3.4.
+ /dev/block/platform/msm_sdcc.1/by-name/userdata    /data      ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,formattable
+ /dev/block/platform/msm_sdcc.1/by-name/apps_log    /misc      emmc  defaults                                                                  defaults
+ 
