@@ -29,7 +29,14 @@ machine, and what to do next.
   the 180 s watchdog) or a kernel freeze. **Unknown which; the phone needs eyes/hands first.**
   If it is looping: hold Vol Up during the loop -> fastboot -> `fastboot boot` the 22.2 `recovery.img`
   -> `adb reconnect offline` (22.2 recovery's adb comes up offline) -> `adb shell cat /proc/last_kmsg`.
-- Note: in recovery, `adb` shows `offline` until `adb reconnect offline`.
+- 15:26: RAM-booted 22.2 `recovery.img` comes up, but its adbd never completes the handshake on the
+  3.4 USB gadget (`offline`, even after `adb reconnect`, server restarts, replug), so the log of the
+  ext4 retest was not read. The one time recovery adb worked, it was the recovery in **FOTAKernel**
+  (reached through init_sony: hold **Vol Up while the LED is lit** during boot), most likely 18.1's,
+  and it needed one `adb reconnect offline`. Use that path to read `/proc/last_kmsg` next time.
+  (Making 22.2 recovery's adbd work on 3.4 USB is its own task: compare init.recovery.usb.rc / adbd
+  FunctionFS setup with 18.1's.)
+- Recovery fstab now lists ext4 /cache first (`8b10b19`; recovery mounts only the first entry).
 
 ## Next steps
 
