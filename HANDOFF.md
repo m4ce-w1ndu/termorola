@@ -38,6 +38,27 @@ machine, and what to do next.
   FunctionFS setup with 18.1's.)
 - Recovery fstab now lists ext4 /cache first (`8b10b19`; recovery mounts only the first entry).
 
+## Latest (16:10)
+
+Debug loop that works without adb on the phone: boot fails -> watchdog/abort lands in fastboot ->
+`fastboot boot src/lineage-18.1/out/target/product/amami/recovery.img` (its adb works after one
+`adb reconnect offline`) -> `cat /proc/last_kmsg`, and `mount -t ext4 .../by-name/userdata /data` to pull
+`/data/termorola-bootlog/logcat.txt` (dev builds persist logcat from late-fs, rhine-common `486f4ed`).
+Without an 18.1 tree, any Lineage 18.1 amami recovery.img will do; keep one in `out/flashkit`.
+
+Fixed in this round (each found from that loop):
+1. f2fs /data panic -> ext4 /data (`187be5a`).
+2. Boot hung at `vdc keymaster earlyBootEnded`: keymaster 3.0 ran its software fallback and keystore2's
+   emulation wrapper hung in `IKeyMintDevice::begin`. -> AOSP software KeyMint (`ceb708c`).
+3. apexd: `verity: Invalid argument count: exactly 10 arguments required` (3.4 dm-verity has no
+   optional args) for compressed APEXes unpacked to /data -> `PRODUCT_COMPRESSED_APEX := false`
+   (amami `dfd4005`; system.img 1.79 GB of 2.4). Kernel-side alternative: backport dm-verity optional
+   args (4.1+).
+
+Seen in logs, not fixed yet: `LOOP_SET_BLOCK_SIZE` unsupported (warning only), no `/metadata`,
+`/dev/console` missing, `init.boringssl.zygote32.rc` symlink loop, cpuset/blkio cgroups missing,
+`binderfs` missing (falls back to /dev/binder). No Sony logo on warm restarts (cosmetic, check cold boot).
+
 ## Next steps
 
 1. Find the second-stage failure with the 22.2 system:

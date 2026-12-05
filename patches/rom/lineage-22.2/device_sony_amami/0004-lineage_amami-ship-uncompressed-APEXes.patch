@@ -1,0 +1,35 @@
+From dfd4005c8061dc52e068331b24d1b310f4c69536 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 16:03:16 +0100
+Subject: [PATCH] lineage_amami: ship uncompressed APEXes
+
+apexd unpacks compressed APEXes to /data and mounts them through
+dm-verity with optional table arguments; the 3.4 kernel's dm-verity
+rejects those ('verity: Invalid argument count: exactly 10 arguments
+required'), so tethering, art, conscrypt and the other .capex modules
+never activated. Pre-installed APEXes on the read-only system image
+mount without verity, so ship them uncompressed (also saves the
+decompressed copies on /data).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ lineage_amami.mk | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/lineage_amami.mk b/lineage_amami.mk
+index 0fa5ef5..e0dfb5e 100644
+--- a/lineage_amami.mk
++++ b/lineage_amami.mk
+@@ -9,6 +9,11 @@ PRODUCT_BUILD_PROP_OVERRIDES += \
+     BuildDesc="D5503-user 5.1.1 14.6.A.1.236 2031203603 release-keys" \
+     BuildFingerprint=Sony/D5503/D5503:5.1.1/14.6.A.1.236/2031203603:user/release-keys
+ 
++# Termorola: uncompressed APEXes. Compressed ones are unpacked to /data and mounted through dm-verity
++# with optional arguments, which the 3.4 dm-verity rejects ("exactly 10 arguments required"); the
++# APEXes on read-only /system mount without verity. Also saves the decompressed copies on /data.
++PRODUCT_COMPRESSED_APEX := false
++
+ PRODUCT_NAME := lineage_amami
+ PRODUCT_DEVICE := amami
+ 

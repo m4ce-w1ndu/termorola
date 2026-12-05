@@ -1,0 +1,40 @@
+From 486f4ed5d53b53eceb783128cd050a96c83c7dee Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 15:39:19 +0100
+Subject: [PATCH] rhine-common: persist logcat to /data from late-fs on
+ debuggable builds
+
+Bring-up aid: the 22.2 boot stalls in post-fs-data before USB/adb comes
+up, and logcat is RAM-only. Start a logcat writing to
+/data/termorola-bootlog/ as soon as /data is mounted (late-fs runs before
+post-fs-data) so the log can be read from a recovery afterwards.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ rootdir/init.msm8974-common.rc | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/rootdir/init.msm8974-common.rc b/rootdir/init.msm8974-common.rc
+index bc632e5..1810036 100644
+--- a/rootdir/init.msm8974-common.rc
++++ b/rootdir/init.msm8974-common.rc
+@@ -420,3 +420,18 @@ service mpdecision /system/vendor/bin/mpdecision --avg_comp
+     user root
+     group root readproc
+     disabled
++
++# Termorola bring-up (debuggable builds only): persist logcat from the moment /data is mounted, so a
++# boot that hangs before adb comes up can be read afterwards (mount /data from a recovery,
++# /data/termorola-bootlog/). late-fs runs before post-fs-data, where the early 22.2 boots stalled.
++on late-fs && property:ro.debuggable=1
++    mkdir /data/termorola-bootlog 0770 root log
++    start termorola_bootlog
++
++service termorola_bootlog /system/bin/logcat -b all -v threadtime -f /data/termorola-bootlog/logcat.txt -r 2048 -n 8
++    class late_start
++    user root
++    group log
++    seclabel u:r:su:s0
++    disabled
++    oneshot

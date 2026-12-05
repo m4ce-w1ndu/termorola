@@ -1,0 +1,60 @@
+From ceb708c767aa4e3336e45c5e97c7ff683a007ee7 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 15:46:39 +0100
+Subject: [PATCH] msm8974-common: software KeyMint instead of keymaster 3.0
+
+The 22.2 boot hung forever in post-fs-data at 'vdc keymaster
+earlyBootEnded'. Persisted logcat: keymaster@3.0-impl finds no keystore
+module and runs its software-only fallback; keystore2 wraps it in the
+KeyMint emulation layer, and at earlyBootEnded the boot-level key's
+IKeyMintDevice::begin never returns. Nothing hardware-backed is lost by
+using AOSP's software KeyMint (android.hardware.security.keymint-service,
+with its SecureClock/SharedSecret fragments), which keystore2 talks to
+natively.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ hidl.mk             | 7 ++++---
+ treble-manifest.xml | 9 ---------
+ 2 files changed, 4 insertions(+), 12 deletions(-)
+
+diff --git a/hidl.mk b/hidl.mk
+index 2963d64..9582492 100644
+--- a/hidl.mk
++++ b/hidl.mk
+@@ -45,10 +45,11 @@ PRODUCT_PACKAGES += \
+     android.hardware.health@2.1-impl \
+     android.hardware.health@2.1-service
+ 
+-# Keymaster
++# KeyMint: AOSP software KeyMint. No Qualcomm keystore module loads on this device, so keymaster
++# 3.0 only ever ran its software fallback, and keystore2's emulation wrapper around it hangs in
++# IKeyMintDevice::begin at earlyBootEnded (blocking post-fs-data forever).
+ PRODUCT_PACKAGES += \
+-	android.hardware.keymaster@3.0-impl \
+-	android.hardware.keymaster@3.0-service
++	android.hardware.security.keymint-service
+ 
+ # Lights
+ PRODUCT_PACKAGES += \
+diff --git a/treble-manifest.xml b/treble-manifest.xml
+index b48cbfd..c9207ce 100644
+--- a/treble-manifest.xml
++++ b/treble-manifest.xml
+@@ -94,15 +94,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.keymaster</name>
+-        <transport>hwbinder</transport>
+-        <version>3.0</version>
+-        <interface>
+-            <name>IKeymasterDevice</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="hidl">
+         <name>android.hardware.light</name>
+         <transport>hwbinder</transport>
