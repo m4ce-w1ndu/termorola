@@ -1,0 +1,7 @@
+# apexd dm-verity on 3.4 (fixed: uncompressed APEXes)
+01-01 20:51:01.959     0     0 E device-mapper: table: 253:32: verity: Invalid argument count: exactly 10 arguments required
+01-01 20:51:01.965     0     0 E device-mapper: table: 253:27: verity: Invalid argument count: exactly 10 arguments required
+01-01 20:51:01.971     0     0 E device-mapper: table: 253:31: verity: Invalid argument count: exactly 10 arguments required
+01-01 20:51:01.972     0     0 E device-mapper: table: 253:25: verity: Invalid argument count: exactly 10 arguments required
+01-01 20:51:01.973     0     0 E device-mapper: table: 253:22: verity: Invalid argument count: exactly 10 arguments required
+01-01 20:51:01.978     0     0 E device-mapper: table: 253:23: verity: Invalid argument count: exactly 10 arguments required

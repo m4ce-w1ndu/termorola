@@ -1,5 +1,47 @@
 # Handoff: LineageOS 22.2 bring-up (state on 2026-12-05)
 
+## Start here (end of session, 2026-12-05 16:15)
+
+**Status:** 22.2 builds and boots into Android 15 userspace on the phone: first-stage init, SELinux
+policy, ext4 /data, keystore2 + software KeyMint, APEXes, SurfaceFlinger with the display on, boot
+animation started, zygote preloading. Not yet: `sys.boot_completed`, working adb, audio HAL.
+
+**Phone right now:** flashed with 22.2 `system.img` + `out/boot-watchdog.img` as boot (180 s watchdog
+that drops into fastboot), /data is ext4 with logs in `/data/termorola-bootlog/` and 56 tombstones.
+It sits in the RAM-booted 18.1 recovery. It is a blank test device: reflash freely.
+
+**Pick up with, in order:**
+1. Rebuild (nothing pending is uncommitted; all trees are exported in `patches/`), then boot with a
+   long watchdog: `scripts/wdboot.sh "" 900`, flash `out/boot-watchdog.img` as boot, reboot, watch USB.
+   Read logs via the 18.1 recovery loop below.
+2. adb `offline` (22.2 system and 22.2 recovery): adbd/FunctionFS on the 3.4 `android_usb` gadget.
+3. Audio HAL abort in `ProcessState::setThreadPoolMaxThreadCount` (binder on 3.4).
+4. Drop the still-installed `android.hardware.configstore@1.1-service` package (crash loop).
+5. Then microG, RAM baseline, slimming (`README.md`).
+
+**Files only on the old desktop** (not in git; copy if you need them):
+- `out/flashkit/` (3 GB): fastboot 29 (Linux), 18.1 boot/system/**recovery**, latest 22.2
+  boot/system/recovery/boot-watchdog. The 18.1 recovery is what reads logs; without it you need an
+  18.1 amami recovery from somewhere.
+- Raw logs: `out/last_kmsg_22_*.txt`, `out/bootlog*/` (logcat + tombstones). Excerpts with the
+  serial removed are in `docs/22.2-bringup-logs/`.
+
+**Read-the-log loop** (no adb on 22.2 needed):
+```sh
+export ANDROID_SERIAL=<serial>; F="<fastboot 29> -s $ANDROID_SERIAL"
+# boot fails or watchdog fires -> phone lands in fastboot by itself (if it loops instead: hold Vol Up
+# when the LED lights -> FOTAKernel recovery; if it is frozen: Power+Vol Up, let go at the 1st vibration)
+$F boot out/flashkit/181/recovery.img
+adb reconnect offline                       # once; then `adb devices` shows `recovery`
+adb shell cat /proc/last_kmsg > last_kmsg.txt
+adb shell 'mkdir -p /data; mount -t ext4 /dev/block/platform/msm_sdcc.1/by-name/userdata /data'
+adb pull /data/termorola-bootlog; adb pull /data/tombstones
+adb reboot bootloader                       # then flash/boot the next attempt
+```
+Always `fastboot -S 256M flash system ...`. Battery: a red LED after the Sony logo means charge it
+(a flat battery looks exactly like a dead boot).
+
+
 Read `README.md` and `AGENTS.md` first. This file is the state of the 22.2 work, how to set it up on a new
 machine, and what to do next.
 

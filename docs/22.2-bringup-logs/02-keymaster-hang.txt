@@ -1,0 +1,13 @@
+# keymaster 3.0 software fallback hang (fixed: software KeyMint)
+01-01 20:39:25.380   279   279 I android.hardware.keymaster@3.0-impl: Fetching keymaster device name default
+01-01 20:39:25.382   279   279 I android.hardware.keymaster@3.0-impl: Could not find any keystore module, using software-only implementation.
+01-01 20:39:20.991     0     0 I init    : starting service 'exec 5 (/system/bin/vdc keymaster earlyBootEnded)'...
+01-01 20:39:21.008     0     0 I init    : ... started service 'exec 5 (/system/bin/vdc keymaster earlyBootEnded)' has pid 292
+01-01 20:39:21.008     0     0 I init    : SVC_EXEC service 'exec 5 (/system/bin/vdc keymaster earlyBootEnded)' pid 292 (uid 1000 gid 1000+0 context default) started; waiting...
+01-01 20:39:25.540   276   289 I keystore2: system/security/keystore2/src/maintenance.rs:467 - earlyBootEnded()
+01-01 20:39:26.041   276   287 W keystore2: system/security/keystore2/watchdog/src/lib.rs:181 - ThreadId(6) IKeystoreMaintenance::earlyBootEnded Pending: 500.206248ms Overdue 211.977µs
+01-01 20:39:32.053   276   287 W keystore2: system/security/keystore2/watchdog/src/lib.rs:181 - ThreadId(6) IKeystoreMaintenance::earlyBootEnded Pending: 6.512384945s Overdue 6.012390675s
+01-01 20:39:32.053   276   287 W keystore2: system/security/keystore2/watchdog/src/lib.rs:181 - ThreadId(6) KeyMintDevice::use_key_in_one_step: calling IKeyMintDevice::begin Pending: 6.500424478s Overdue 6.00042604s
+01-01 20:39:43.053   276   287 W keystore2: system/security/keystore2/watchdog/src/lib.rs:181 - ThreadId(6) IKeystoreMaintenance::earlyBootEnded Pending: 17.512572431s Overdue 17.012578108s
+01-01 20:39:43.053   276   287 W keystore2: system/security/keystore2/watchdog/src/lib.rs:181 - ThreadId(6) KeyMintDevice::use_key_in_one_step: calling IKeyMintDevice::begin Pending: 17.50060842s Overdue 17.000609931s
+01-01 20:39:59.053   276   287 W keystore2: system/security/keystore2/watchdog/src/lib.rs:181 - ThreadId(6) IKeystoreMaintenance::earlyBootEnded Pending: 33.512761062s Overdue 33.012766739s

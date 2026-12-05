@@ -1,0 +1,5 @@
+# f2fs /data panic (fixed: ext4 /data)
+[   11.984778] fsck.f2fs: Info: superblock features = 499 :  encrypt extra_attr project_quota quota verity
+[   12.524035] PC is at update_sit_entry+0x54/0x288
+[   12.527065] [<c04513ac>] (update_sit_entry+0x54/0x288) from [<c0452a5c>] (refresh_sit_entry+0x68/0xd0)
+[   12.528322] Kernel panic - not syncing: Fatal exception

@@ -1,0 +1,21 @@
+# 16:12 boot: userspace up; crash loops
+01-01 21:09:45.825     0     0 I init    : ... started service 'bootanim' has pid 2148
+01-01 21:09:49.698  2127  2127 F DEBUG   : Abort message: 'Could not register ISurfaceFlingerConfigs'
+01-01 21:09:50.260  2133  2133 I SurfaceFlinger: SurfaceFlinger is starting
+01-01 21:09:50.340  2133  2133 I SurfaceFlinger: Connecting display 0(HAL ID 1)
+01-01 21:09:50.859     0     0 I init    : ... started service 'bootanim' has pid 2269
+01-01 21:09:51.653  2174  2174 F DEBUG   : Abort message: 'Binder threadpool cannot be shrunk after starting'
+01-01 21:09:54.701  2248  2248 F DEBUG   : Abort message: 'Could not register ISurfaceFlingerConfigs'
+01-01 21:09:55.290  2254  2254 I SurfaceFlinger: SurfaceFlinger is starting
+01-01 21:09:55.376  2254  2254 I SurfaceFlinger: Connecting display 0(HAL ID 1)
+01-01 21:09:55.839     0     0 I init    : ... started service 'bootanim' has pid 2392
+01-01 21:09:56.603  2289  2289 F DEBUG   : Abort message: 'Binder threadpool cannot be shrunk after starting'
+01-01 21:09:59.702  2371  2371 F DEBUG   : Abort message: 'Could not register ISurfaceFlingerConfigs'
+backtrace:
+      #00 pc 0003a03a  /apex/com.android.runtime/lib/bionic/libc.so (abort+138) (BuildId: 4e9dded2dd9815fc91dbfdcef902683a)
+      #01 pc 00006043  /system/lib/liblog.so (__android_log_default_aborter+6) (BuildId: 1c2139304ca99a89cb456102d69de79e)
+      #02 pc 00006111  /system/lib/liblog.so (__android_log_assert+160) (BuildId: 1c2139304ca99a89cb456102d69de79e)
+      #03 pc 0004edfb  /system/lib/libbinder.so (android::ProcessState::setThreadPoolMaxThreadCount(unsigned int)+158) (BuildId: 34afcbc3f051d34f040f89961db00261)
+      #04 pc 00013a77  /system/lib/libbinder_ndk.so (ABinderProcess_setThreadPoolMaxThreadCount+26) (BuildId: b32fd04ab894d87fc510038efd71d61c)
+      #05 pc 00002125  /system/vendor/bin/hw/android.hardware.audio.service (main+92) (BuildId: 91ce40994e5b50e330fcf4d464d38d03)
+      #06 pc 00036b85  /apex/com.android.runtime/lib/bionic/libc.so (__libc_init+72) (BuildId: 4e9dded2dd9815fc91dbfdcef902683a)
