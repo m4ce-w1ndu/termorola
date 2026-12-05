@@ -1,0 +1,58 @@
+From 53b22343e7be430c9686ac461df9384b7a0d932d Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:49:51 +0100
+Subject: [PATCH] msm8974-common: install init_sony from AICP common-caf's
+ ramdisk paths
+
+AICP device_sony_common (r11.1-caf, as on 18.1) installs init_sony and
+keycheck straight into ramdisk/bin; the 21.0 rule expected them in
+utilities/. Use the 18.1 rule that runs on the phone.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ init/Android.mk | 27 ++++++++++++---------------
+ 1 file changed, 12 insertions(+), 15 deletions(-)
+
+diff --git a/init/Android.mk b/init/Android.mk
+index 2aeed97..a0b16dc 100644
+--- a/init/Android.mk
++++ b/init/Android.mk
+@@ -1,25 +1,22 @@
+-# Debug current init_sony settings
+-$(info device-sony-common-init: init_sony for "$(TARGET_DEVICE)", platform "$(PRODUCT_PLATFORM)", with '$(BOARD_SONY_INIT_FLAGS)')
+-
+-# Init overrides for init_sony
+-ramdisk_init      := $(TARGET_RAMDISK_OUT)/init
+-ramdisk_init_real := $(TARGET_RAMDISK_OUT)/init.real
++ramdisk_init        := $(TARGET_RAMDISK_OUT)/init
++ramdisk_init_real   := $(TARGET_RAMDISK_OUT)/init.real
++ramdisk_init_sony   := $(TARGET_RAMDISK_OUT)/bin/init_sony
++ramdisk_keycheck    := $(TARGET_RAMDISK_OUT)/bin/keycheck
++ramdisk_toybox_init := $(TARGET_RAMDISK_OUT)/bin/toybox_init
+ 
+ # If /init is a file and not a symlink then rename it to /init.real
+ # and make /init be a symlink to /bin/init_sony (which will execute
+ # /init.real, if appropriate.
+-$(ramdisk_init_real): $(TARGET_RAMDISK_OUT)/bin/toybox_init $(ramdisk_init) $(PRODUCT_OUT)/utilities/keycheck $(PRODUCT_OUT)/utilities/init_sony
+-	$(hide) if [ ! -d $(TARGET_RAMDISK_OUT)/bin ]; then \
+-		mkdir -p $(TARGET_RAMDISK_OUT)/bin; \
+-	fi
+-#	cp $(TARGET_RECOVERY_ROOT_OUT)/system/bin/toybox-static $(TARGET_RAMDISK_OUT)/bin/toybox_init
+-	cp $(PRODUCT_OUT)/utilities/keycheck $(TARGET_RAMDISK_OUT)/bin/keycheck
+-	cp $(PRODUCT_OUT)/utilities/init_sony $(TARGET_RAMDISK_OUT)/bin/init_sony
+-	$(hide) if [ ! -L $(ramdisk_init) ]; then \
++$(ramdisk_init_real): \
++	$(ramdisk_init) \
++	$(ramdisk_init_sony) \
++	$(ramdisk_keycheck) \
++	$(ramdisk_toybox_init)
++	if [ ! -L $(ramdisk_init) ]; then \
+ 	  mv $(ramdisk_init) $(ramdisk_init_real); \
+ 	  ln -s /bin/init_sony $(ramdisk_init); \
+ 	else \
+-	  echo "/init $(ramdisk_init) is already a symlink"; \
++	  echo "init.real: $(ramdisk_init) is already a symlink"; \
+ 	fi
+ 
+ ALL_DEFAULT_INSTALLED_MODULES += $(ramdisk_init_real)

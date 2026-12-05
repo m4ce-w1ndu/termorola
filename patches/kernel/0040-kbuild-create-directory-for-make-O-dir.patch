@@ -1,0 +1,40 @@
+From ccbae492cf118a9384865ce755b965a407e63a25 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 03:10:08 +0100
+Subject: [PATCH] kbuild: create directory for make O=dir
+
+Backport of upstream kbuild behaviour (Linux 4.13, "kbuild: create
+directory for make O=dir"): create the output directory instead of
+failing when it does not exist.
+
+LineageOS 22.2 generates the kernel uapi headers with
+"make O=<soong gen dir> headers_install" and does not create that
+directory first; 3.4's Makefile stopped with 'output directory ... does
+not exist'. Only the O= handling changes; kernel builds are unaffected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ Makefile | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index e46caebb590..20999e752b9 100644
+--- a/Makefile
++++ b/Makefile
+@@ -115,11 +115,12 @@ $(CURDIR)/Makefile Makefile: ;
+ 
+ ifneq ($(KBUILD_OUTPUT),)
+ # Invoke a second make in the output directory, passing relevant variables
+-# check that the output directory actually exists
++# create the output directory if it does not exist yet
+ saved-output := $(KBUILD_OUTPUT)
+-KBUILD_OUTPUT := $(shell cd $(KBUILD_OUTPUT) && /bin/pwd)
++KBUILD_OUTPUT := $(shell mkdir -p $(KBUILD_OUTPUT) && cd $(KBUILD_OUTPUT) \
++								&& /bin/pwd)
+ $(if $(KBUILD_OUTPUT),, \
+-     $(error output directory "$(saved-output)" does not exist))
++     $(error failed to create output directory "$(saved-output)"))
+ 
+ PHONY += $(MAKECMDGOALS) sub-make
+ 

@@ -1,0 +1,29 @@
+From c2f13932dc63a98fe779c0d968b4819e831aac53 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 09:42:39 +0100
+Subject: [PATCH] sepolicy: don't include Lineage's modern-qcom policy
+
+device/lineage/sepolicy/qcom renames hal_gnss_qti and friends to
+vendor_* through BOARD_SEPOLICY_M4DEFS and references vendor_hal_soter,
+both of which only exist in the modern device/qcom/sepolicy. With the
+legacy policy, init_daemon_domain(hal_gnss_qti) expands to the undefined
+vendor_hal_gnss_qti_exec and system_ext policy fails on vendor_hal_soter.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ sepolicy.mk | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/sepolicy.mk b/sepolicy.mk
+index f59afe8..5fa6f00 100644
+--- a/sepolicy.mk
++++ b/sepolicy.mk
+@@ -24,4 +24,6 @@ BOARD_VENDOR_SEPOLICY_DIRS += \
+ # Add sepolicy version to support OS upgrade and backward compatibility
+ BOARD_SEPOLICY_VERS := $(PLATFORM_SDK_VERSION).0
+ 
+--include device/lineage/sepolicy/qcom/sepolicy.mk
++# Termorola: device/lineage/sepolicy/qcom targets the modern qcom policy (vendor_* type
++# renames via M4DEFS, vendor_hal_soter); with this legacy policy it breaks the build.
++# -include device/lineage/sepolicy/qcom/sepolicy.mk

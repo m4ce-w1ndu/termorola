@@ -23,7 +23,8 @@ for 2 GB of RAM.
 | Kernel: SELinux `bpf` class, reports 4.14; 18.1 runs its full eBPF networking stack on it | done, tested on device |
 | Kernel: Android 15's netbpfload + BPF programs + netd init run on it (OFD locks, renameat2) | done, tested on device |
 | Kernel: attaching tc programs (cls_bpf, act_bpf, clsact) | optional, later |
-| LineageOS 22.2 device bring-up | next (source synced; generic `lineage_gsi_arm` builds) |
+| LineageOS 22.2 device bring-up | in progress: `lineage_amami` build graph resolves, first full build running |
+| microG (instead of GApps) | after 22.2 boots |
 | Slimming / memory tuning | todo |
 
 Details and reasoning: [`patches/kernel/PLAN.md`](patches/kernel/PLAN.md).
@@ -59,6 +60,11 @@ committing there to refresh `patches/`, then commit `patches/` here.
 |---|---|---|
 | `src/kernel-msm8974` | `bonsai` | `lin18-microG/android_kernel_sony_msm8974` `mse_v1` @ `40474c80922` (3.4.113) |
 | `src/lineage-18.1/system/core` | `termorola` | LineageOS `lineage-18.1` |
+| `src/lineage-22.2/<project>` (device trees, `hardware/ril`, qcom-caf) | `termorola` | revisions in `manifests/lineage-22.2/bonsai.xml` |
+
+22.2 bases (no maintained 22.x msm8974 tree exists): sony-togari-dev's lineage-21.0 rhine/msm8974
+trees and blobs, LineageOS-UL's caf-msm8974 HALs and legacy qcom sepolicy, AICP's `device_sony_common`,
+and the lin18 amami tree forward-ported. The kernel is the prebuilt from `scripts/kernel.sh prebuilt`.
 
 Remotes in `src/kernel-msm8974`: `origin` (lin18-microG) and `a6010` (eBPF donor,
 `acroreiser/android_kernel_lenovo_a6010`, 32-bit 3.10.108 with eBPF).

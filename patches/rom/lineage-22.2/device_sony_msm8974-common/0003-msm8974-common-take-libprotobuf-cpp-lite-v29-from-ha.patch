@@ -1,0 +1,32 @@
+From a04b0de88f3a26e2ec5ed32b694a587436f8e78a Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:46:00 +0100
+Subject: [PATCH] msm8974-common: take libprotobuf-cpp-lite-v29 from
+ hardware/lineage/compat
+
+prebuilts/vndk/v29 no longer exists in LineageOS 22.2; the compat
+project ships the same library as a module.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ msm8974.mk | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/msm8974.mk b/msm8974.mk
+index 6320812..543246f 100644
+--- a/msm8974.mk
++++ b/msm8974.mk
+@@ -174,8 +174,10 @@ PRODUCT_PACKAGES += \
+     TimeKeep
+ 
+ # VNDK
+-PRODUCT_COPY_FILES += \
+-    prebuilts/vndk/v29/arm/arch-arm-armv7-a-neon/shared/vndk-core/libprotobuf-cpp-lite.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-lite-v29.so
++# libprotobuf-cpp-lite-v29 for the Widevine blob (prebuilts/vndk/v29 is gone in 22.2;
++# hardware/lineage/compat provides the library)
++PRODUCT_PACKAGES += \
++    libprotobuf-cpp-lite-v29
+ 
+ # Wifi
+ PRODUCT_PACKAGES += \

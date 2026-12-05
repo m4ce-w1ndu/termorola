@@ -27,6 +27,10 @@ project is and `patches/kernel/PLAN.md` for the kernel design before changing an
 - On-device test binaries: NDK clang, `armv7a-linux-androideabi30-clang`, **dynamically linked**
   (static NDK bionic aborts on kernels older than 4.14 with `MADV_WIPEONFORK failed`).
 - Googlesource rate-limits syncs (HTTP 429): `scripts/sync.sh` uses `-j4` and retries. Don't raise it.
+- GitHub refuses bursts of anonymous HTTPS fetches (`could not read Username`). The global git config
+  rewrites `https://github.com/` to SSH (`url.git@github.com:.insteadOf`), which works in the distrobox too.
+- 22.2: `lunch lineage_amami-bp1a-userdebug`. Run `scripts/kernel.sh prebuilt` (on the host) after each
+  kernel build so the 22.2 tree picks up the new zImage/dt.img. `m nothing` checks the build graph fast.
 
 ## Where code lives
 
