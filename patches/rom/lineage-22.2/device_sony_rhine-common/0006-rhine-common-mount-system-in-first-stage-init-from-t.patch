@@ -1,0 +1,64 @@
+From 07de9e104a47522e6e468de48a7fba738e5442b5 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:47:30 +0100
+Subject: [PATCH] rhine-common: mount /system in first-stage init from the
+ ramdisk fstab
+
+Android 15 has no legacy non-first-stage boot: first-stage init must
+mount /system (and switch root to it) itself. togari's tree expected the
+entry in /proc/device-tree/firmware/android/fstab, which our kernel's
+device tree doesn't carry, so the first 22.2 boot never got past the
+ramdisk (no USB at all). Add a first_stage_mount /system entry to
+fstab.qcom, install it in the ramdisk as /fstab.qcom (where first-stage
+init looks for fstab.${ro.boot.hardware}), and name the boot device with
+androidboot.boot_devices so first-stage ueventd creates the by-name links.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ BoardConfigCommon.mk | 2 +-
+ rhine.mk             | 1 +
+ rootdir/fstab.qcom   | 5 +++--
+ 3 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index eaf9794..f5a241c 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -28,7 +28,7 @@ PRODUCT_PLATFORM_SOD := true
+ BOARD_KERNEL_IMAGE_NAME := zImage
+ BOARD_KERNEL_BASE     := 0x00000000
+ BOARD_KERNEL_PAGESIZE := 2048
+-BOARD_KERNEL_CMDLINE  := androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x3b7 ehci-hcd.park=3 androidboot.bootdevice=msm_sdcc.1 vmalloc=300M dwc3.maximum_speed=high dwc3_msm.prop_chg_detect=Y
++BOARD_KERNEL_CMDLINE  := androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x3b7 ehci-hcd.park=3 androidboot.bootdevice=msm_sdcc.1 androidboot.boot_devices=msm_sdcc.1 vmalloc=300M dwc3.maximum_speed=high dwc3_msm.prop_chg_detect=Y
+ BOARD_KERNEL_CMDLINE  += androidboot.selinux=permissive
+ BOARD_MKBOOTIMG_ARGS  := --ramdisk_offset 0x02000000 --tags_offset 0x01E00000
+ TARGET_KERNEL_CLANG_COMPILE := false
+diff --git a/rhine.mk b/rhine.mk
+index 50cb6c0..d73daae 100644
+--- a/rhine.mk
++++ b/rhine.mk
+@@ -97,6 +97,7 @@ PRODUCT_COPY_FILES += \
+     $(COMMON_PATH)/rootdir/init.sony.usb.rc:root/init.sony.usb.rc \
+     $(COMMON_PATH)/rootdir/init.recovery.qcom.rc:root/init.recovery.qcom.rc \
+     $(COMMON_PATH)/rootdir/fstab.qcom:root/fstab.qcom \
++    $(COMMON_PATH)/rootdir/fstab.qcom:$(TARGET_COPY_OUT_RAMDISK)/fstab.qcom \
+     $(COMMON_PATH)/rootdir/init.qcom.rc:root/init.qcom.rc \
+     $(COMMON_PATH)/rootdir/init.camera.rc:root/init.camera.rc \
+     $(COMMON_PATH)/rootdir/init.qcom.power.rc:root/init.qcom.power.rc \
+diff --git a/rootdir/fstab.qcom b/rootdir/fstab.qcom
+index 1ca48f4..14b82fc 100644
+--- a/rootdir/fstab.qcom
++++ b/rootdir/fstab.qcom
+@@ -3,8 +3,9 @@
+ # The filesystem that contains the filesystem checker binary (typically /system) cannot
+ # specify MF_CHECK, and must come before any filesystems that do specify MF_CHECK
+ 
+-# NOTE: /system partition is now early-mounted and the fstab entry is specified in device tree:
+-#       /proc/device-tree/firmware/android/fstab/system
++# Termorola: /system is mounted by first-stage init (and becomes /) from this file, which is
++# also installed in the ramdisk; our kernel's device tree has no firmware/android/fstab node.
++/dev/block/platform/msm_sdcc.1/by-name/system      /system    ext4  ro,barrier=1                                   wait,first_stage_mount
+ 
+ /dev/block/platform/msm_sdcc.1/by-name/boot        /boot      emmc  defaults                                       recoveryonly
+ /dev/block/platform/msm_sdcc.1/by-name/FOTAKernel  /recovery  emmc  defaults                                       recoveryonly

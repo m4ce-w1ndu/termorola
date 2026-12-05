@@ -1,0 +1,35 @@
+From 610497877cba935b1e10b1f5dbcd5280798ccbaf Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 10:47:30 +0100
+Subject: [PATCH] adb: root: default adb root on for insecure dev builds
+
+On a fresh /data there is no /data/adbroot/enabled, so ADBRootService
+starts disabled and `adb root` is refused until someone toggles
+"Rooted debugging" on the device. For Termorola dev builds
+(WITH_ADB_INSECURE=true -> ro.adb.secure=0) default to enabled until the
+user stores an explicit choice, so a freshly flashed and wiped device is
+fully reachable over adb without touching the screen. Secure builds are
+unaffected. (Port of the 18.1 system/core change.)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+Change-Id: If5f49048ffc825f932f28488a4e9df60d650ff86
+---
+ root/adbroot_service.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/root/adbroot_service.cpp b/root/adbroot_service.cpp
+index ff30f4b..feb9453 100644
+--- a/root/adbroot_service.cpp
++++ b/root/adbroot_service.cpp
+@@ -86,6 +86,10 @@ ADBRootService::ADBRootService() : enabled_(false) {
+     std::string buf;
+     if (ReadFileToString(kStoragePath + kEnabled, &buf)) {
+         enabled_ = Trim(buf) == "1";
++    } else {
++        // Termorola: on insecure dev builds (WITH_ADB_INSECURE -> ro.adb.secure=0),
++        // allow adb root out of the box until the user stores an explicit choice.
++        enabled_ = !::android::base::GetBoolProperty("ro.adb.secure", true);
+     }
+ }
+ 
