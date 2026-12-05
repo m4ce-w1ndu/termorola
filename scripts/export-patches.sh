@@ -13,7 +13,7 @@ git -C "$K" format-patch -q --no-signature --no-numbered -o "$ROOT/patches/kerne
 echo "kernel: $(ls "$ROOT"/patches/kernel/*.patch | wc -l) patches"
 for ver in lineage-18.1 lineage-22.2; do
   S=$ROOT/src/$ver; [ -f "$S/.repo/project.list" ] || continue
-  rm -rf "$ROOT/patches/rom/$ver"
+  rm -rf "$ROOT/patches/rom/$ver"; mkdir -p "$ROOT/patches/rom/$ver"
   while read -r proj; do
     d=$S/$proj
     git -C "$d" show-ref -q --verify refs/heads/termorola 2>/dev/null || continue
@@ -22,6 +22,7 @@ for ver in lineage-18.1 lineage-22.2; do
     out=$ROOT/patches/rom/$ver/${proj//\//_}
     mkdir -p "$out"
     git -C "$d" format-patch -q --no-signature --no-numbered -o "$out" "$base..termorola"
+    echo "$proj" >> "$ROOT/patches/rom/$ver/projects.txt"   # for scripts/apply-patches.sh
     echo "rom $ver $proj: $(ls "$out"/*.patch | wc -l) patches"
   done < "$S/.repo/project.list"
 done

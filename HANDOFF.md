@@ -1,0 +1,91 @@
+# Handoff: LineageOS 22.2 bring-up (state on 2026-12-05)
+
+Read `README.md` and `AGENTS.md` first. This file is the state of the 22.2 work, how to set it up on a new
+machine, and what to do next.
+
+## Where it stands
+
+- **22.2 builds completely** (`lineage_amami-bp1a-userdebug`): `boot.img` 9.4 MB, `system.img` 1.65 GB (the
+  partition holds 2.4 GB). All changes are on `termorola` branches, exported under `patches/rom/lineage-22.2/`.
+- **The kernel side of the boot works.** Captured with the watchdog (below), our kernel boots 22.2's ramdisk:
+  `init_sony` runs, Android 15 first-stage init starts, reads `/fstab.qcom` from the ramdisk, mounts
+  `/system` and switches root to it.
+- **Not yet seen: second-stage init on the real 22.2 system.** In the captured run the flashed system was
+  18.1, so it stopped at `Unable to move mount at '/second_stage_resources'` (18.1's system has no such dir;
+  22.2's has it), then `InitFatalReboot` → bootloader. With 22.2's system flashed it gets past that point;
+  where it fails next is unknown. An earlier full 22.2 flash showed a black screen and no USB, but the
+  battery was nearly flat during those attempts (red LED), so they prove nothing.
+- Phone state when handed off: 18.1 (`out/bonsai-boot.img` + 18.1 system) flashed, booting, battery ~50%.
+
+## Next steps
+
+1. Find the second-stage failure with the 22.2 system:
+   - flash the 22.2 `system.img` (keep anything you like on boot: the test boot is RAM only);
+   - `scripts/wdboot.sh` → `out/boot-watchdog.img`; `fastboot boot out/boot-watchdog.img`;
+   - if init aborts it reboots to the bootloader by itself; if it hangs, the watchdog does it after 180 s.
+     Either way the phone lands in **fastboot with the RAM console intact**;
+   - `fastboot boot` a recovery with adb (try 22.2's `recovery.img` first; 18.1's
+     `src/lineage-18.1/out/target/product/amami/recovery.img` as fallback), then
+     `adb shell cat /proc/last_kmsg`.
+   - A kernel-level freeze would stop the watchdog too (needs Power+Vol Up, let go at the first vibration
+     = warm restart). Not seen so far.
+2. Fix what it shows, rebuild (`scripts/build22.sh -j12`), repeat until `sys.boot_completed`.
+3. Likely next issues (educated guesses, unverified): SELinux policy load on 3.4 (the cmdline already has
+   `androidboot.selinux=permissive`), vendor rc files under `/` (`init.qcom.rc` etc. are imported from
+   the system root and use 18.1-era syntax), HIDL services built from 14/15 trees, `init_sony`'s LED paths.
+4. Once it boots: microG (not GApps), record RAM in `baseline/`, then slim. See `README.md` status.
+
+## Setting up on another machine
+
+Space: a 22.2 checkout + build is ~200 GB (`.repo` 29 GB, `out/` ~70 GB after a full build, ccache ~8 GB);
+the 18.1 tree (136 GB) is **not** needed. RAM: 16 GB works with `-j6` or so plus 16–32 GB swap/zram;
+the R8 dex jobs take up to 4 GB each and are what ran a 31 GB machine out of memory at `-j26`.
+
+```sh
+git clone git@github.com:m4ce-w1ndu/termorola.git BonsaiROM && cd BonsaiROM
+# distrobox `bonsai-build` (Ubuntu 22.04 + AOSP build deps, OpenJDK 11, repo in ~/.local/bin); see AGENTS.md
+# GitHub fetches go over SSH: git config --global url."git@github.com:".insteadOf https://github.com/
+scripts/sync.sh lineage-22.2                 # repo init --depth=1 + local manifest + sync
+scripts/apply-patches.sh kernel lineage-22.2 # kernel `bonsai` branch + all ROM `termorola` branches
+scripts/kernel.sh defconfig && scripts/kernel.sh build   # fetches GCC 4.9 into src/gcc-4.9 if no 18.1 tree
+scripts/kernel.sh prebuilt                   # zImage + dt.img into the 22.2 tree, kernel source link
+scripts/build22.sh -j6                       # -> src/lineage-22.2/out/target/product/amami/*.img
+```
+
+Flashing needs a **fastboot 29** (platform-tools 37+ hangs on this bootloader). The 18.1 tree built one;
+without it, copy `out/flashkit/fastboot` (Linux x86-64) from the old machine or use platform-tools 29.0.6.
+`system.img` must be sent in chunks: `fastboot -S 256M flash system system.img`.
+`out/flashkit/` on the old machine also has 18.1 boot/system (known good) and the 22.2 images.
+
+## Tools added for this
+
+| Script | What |
+|---|---|
+| `scripts/build22.sh [m args]` | lunch + `m` for 22.2 (dev build: adb, no auth, adb root), log in `build22.log` |
+| `scripts/apply-patches.sh` | inverse of `export-patches.sh`: rebuild the working branches on a fresh checkout |
+| `scripts/wdboot.sh [boot.img] [secs]` | RAM-boot test image whose `/init` arms a watchdog (`scripts/initwd.c`) that reboots to fastboot, keeping `/proc/last_kmsg` |
+| `scripts/cpio_replace.py` | swap one file in a ramdisk cpio without extracting (device nodes need root) |
+| `scripts/dtbtool/dtbtool.c` | vendored so `mkboot.sh` / `kernel.sh prebuilt` work without the 18.1 tree |
+
+## What the 22.2 port changed (see `patches/rom/lineage-22.2/*` for the diffs)
+
+- `hardware/qcom-caf/common`: msm8974 (B family) back in the qcom board lists.
+- `hardware/qcom-caf/msm8974/display`: `display_intf_headers`.
+- `hardware/ril`: Sony rhine RIL struct layout + Sony's libril behaviour (the blob needs it).
+- `device/qcom/sepolicy-legacy`: don't pull Lineage's modern-qcom policy; define `sysfs_disk_stat`.
+- `device/sony/rhine-common`: no ANT+/CNE/NFC, bt namespace, shims ported to Android 15, unquoted recovery
+  pixel format, **first-stage `/system` mount from the ramdisk fstab** (+ `androidboot.boot_devices`).
+- `device/sony/msm8974-common`: shim rename, HAL package names, protobuf compat, 18.1 init_sony rule,
+  FCM level 5, device framework matrix for legacy HIDL HALs, camera wrapper on Android 15.
+- `device/sony/amami`: prebuilt kernel, Soong build.prop override keys.
+- `external/sony/boringssl-compat`: EVP accessors (Android 15 BoringSSL is opaque).
+- `packages/modules/adb`: adb root on by default on insecure dev builds.
+- kernel: kbuild creates `O=` dirs; uapi `RENAME_*` guarded against bionic's `<stdio.h>`.
+
+## Gotchas learned
+
+- Low battery looks exactly like a dead boot (black screen, no USB). Red LED after the Sony logo = charge it.
+- Don't run 22.2's `init.real` under adb on a live system: it mounts over `/dev`, `/proc` etc.
+- `/proc/last_kmsg` survives warm resets only (panic reboot, `reboot bootloader`, Power+Vol Up released at
+  the first vibration); a long-press power-off or going through a cold boot loses it.
+- The phone lands in fastboot by itself when init aborts (`InitFatalReboot` → `bootloader`).

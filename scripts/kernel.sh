@@ -9,7 +9,13 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); ROOT=${ROOT#/run/host}
 KSRC=$ROOT/src/kernel-msm8974
 KOUT=$ROOT/src/kernel-out
 DEFCONFIG=lineageos_rhine_amami_row_defconfig
+# GCC 4.9 (3.4 does not build with clang): the 18.1 tree's copy, else a standalone clone
 TC=$ROOT/src/lineage-18.1/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/bin
+if [ ! -x "$TC/arm-linux-androideabi-gcc" ]; then
+  TC=$ROOT/src/gcc-4.9/bin
+  [ -x "$TC/arm-linux-androideabi-gcc" ] || git clone --depth 1 -b lineage-18.1 \
+    https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 "$ROOT/src/gcc-4.9"
+fi
 export ARCH=arm SUBARCH=arm CROSS_COMPILE=$TC/arm-linux-androideabi- KBUILD_BUILD_USER=bonsai KBUILD_BUILD_HOST=bonsai
 export CCACHE_DIR=$ROOT/src/.ccache
 M="make -C $KSRC O=$KOUT -j$(nproc) CC=ccache\ ${CROSS_COMPILE}gcc"
@@ -20,7 +26,7 @@ case "${1:-build}" in
   clean)      rm -rf "$KOUT" ;;
   prebuilt)
     P=$ROOT/src/lineage-22.2/kernel/sony/termorola-prebuilt; mkdir -p "$P" "$ROOT/tools"
-    [ -x "$ROOT/tools/dtbToolLineage" ] || gcc -O2 -o "$ROOT/tools/dtbToolLineage" "$ROOT/src/lineage-18.1/system/tools/dtbtool/dtbtool.c"
+    [ -x "$ROOT/tools/dtbToolLineage" ] || gcc -O2 -o "$ROOT/tools/dtbToolLineage" "$ROOT/scripts/dtbtool/dtbtool.c"
     W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cp "$KOUT"/arch/arm/boot/*.dtb "$W/"
     "$ROOT/tools/dtbToolLineage" -s 2048 -p "$KOUT/scripts/dtc/" -o "$P/dt.img" "$W/" >/dev/null
     cp "$KOUT/arch/arm/boot/zImage" "$P/zImage"

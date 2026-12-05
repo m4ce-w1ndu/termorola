@@ -1,0 +1,9 @@
+device/qcom/sepolicy-legacy
+device/sony/amami
+device/sony/msm8974-common
+device/sony/rhine-common
+external/sony/boringssl-compat
+hardware/qcom-caf/common
+hardware/qcom-caf/msm8974/display
+hardware/ril
+packages/modules/adb

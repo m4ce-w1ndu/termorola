@@ -23,7 +23,7 @@ for 2 GB of RAM.
 | Kernel: SELinux `bpf` class, reports 4.14; 18.1 runs its full eBPF networking stack on it | done, tested on device |
 | Kernel: Android 15's netbpfload + BPF programs + netd init run on it (OFD locks, renameat2) | done, tested on device |
 | Kernel: attaching tc programs (cls_bpf, act_bpf, clsact) | optional, later |
-| LineageOS 22.2 device bring-up | in progress: `lineage_amami` build graph resolves, first full build running |
+| LineageOS 22.2 device bring-up | in progress: builds; first-stage init mounts /system on device; second stage next (see `HANDOFF.md`) |
 | microG (instead of GApps) | after 22.2 boots |
 | Slimming / memory tuning | todo |
 
@@ -98,7 +98,7 @@ probe) first and the 2013 s1 bootloader never answers, so it hangs. Use the fast
 F=src/lineage-18.1/out/host/linux-x86/bin/fastboot
 I=$(ls -d src/lineage-18.1/out/target/product/amami/obj/PACKAGING/target_files_intermediates/*/IMAGES)
 adb reboot bootloader
-$F flash boot $I/boot.img && $F flash system $I/system.img
+$F flash boot $I/boot.img && $F -S 256M flash system $I/system.img   # -S: bootloader refuses it whole
 $F erase userdata    # no partition sizes reported -> `format` fails; /data is `formattable`
 $F reboot            # first boot formats /data as f2fs
 ```

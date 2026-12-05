@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 22.2 build (inside the bonsai-build distrobox). Usage: scripts/build22.sh [make args]  e.g. -j12 -k
+# Dev build: adb on at boot, no auth, adb root allowed (WITH_ADB_INSECURE). Log: build22.log
+# Memory: R8 dex jobs take up to 4 GB each; keep -j low on small machines (-j12 at 31 GB was fine).
+set -o pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd); ROOT=${ROOT#/run/host}
+cd "$ROOT/src/lineage-22.2" || exit 1
+export WITH_ADB_INSECURE=true
+source build/envsetup.sh >/dev/null
+lunch lineage_amami-bp1a-userdebug >/dev/null 2>&1 || { echo LUNCH FAILED; exit 1; }
+export USE_CCACHE=1 CCACHE_DIR=$ROOT/src/.ccache CCACHE_EXEC=/usr/bin/ccache
+m "$@" 2>&1 | tee "$ROOT/build22.log" | tail -60
+exit ${PIPESTATUS[0]}

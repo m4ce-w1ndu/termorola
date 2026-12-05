@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); ROOT=${ROOT#/run/host}
 REF=${1:-$ROOT/backup/partitions-20261204/boot.img}
 KOUT=$ROOT/src/kernel-out
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-[ -x "$ROOT/tools/dtbToolLineage" ] || gcc -O2 -o "$ROOT/tools/dtbToolLineage" "$ROOT/src/lineage-18.1/system/tools/dtbtool/dtbtool.c"
+[ -x "$ROOT/tools/dtbToolLineage" ] || gcc -O2 -o "$ROOT/tools/dtbToolLineage" "$ROOT/scripts/dtbtool/dtbtool.c"
 mkdir -p "$W/dtbs" "$ROOT/out"
 cp "$KOUT"/arch/arm/boot/*.dtb "$W/dtbs/"
 "$ROOT/tools/dtbToolLineage" -s 2048 -p "$KOUT/scripts/dtc/" -o "$W/dt.img" "$W/dtbs/" >/dev/null
