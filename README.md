@@ -23,7 +23,7 @@ for 2 GB of RAM.
 | Kernel: SELinux `bpf` class, reports 4.14; 18.1 runs its full eBPF networking stack on it | done, tested on device |
 | Kernel: Android 15's netbpfload + BPF programs + netd init run on it (OFD locks, renameat2) | done, tested on device |
 | Kernel: attaching tc programs (cls_bpf, act_bpf, clsact) | optional, later |
-| LineageOS 22.2 device bring-up | in progress: builds; first-stage init mounts /system on device; second stage next (see `HANDOFF.md`) |
+| LineageOS 22.2 device bring-up | in progress: userspace up on device (SurfaceFlinger, boot animation, zygote); adb + crash loops next (see `HANDOFF.md`) |
 | microG (instead of GApps) | after 22.2 boots |
 | Slimming / memory tuning | todo |
 

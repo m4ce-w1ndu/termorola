@@ -55,6 +55,19 @@ Fixed in this round (each found from that loop):
    (amami `dfd4005`; system.img 1.79 GB of 2.4). Kernel-side alternative: backport dm-verity optional
    args (4.1+).
 
+**16:12 boot (all three fixes): userspace is up.** SurfaceFlinger runs, HWComposer connects display 0
+and powers it on, `bootanim` starts, zygote preloads classes, and the system brings up USB as
+`18d1:4ee7` (adb). Logs: `out/bootlog3/` on the old machine (logcat + 56 tombstones). The 180 s
+watchdog cut that boot off, probably while it was still progressing. Next:
+- **Run without the watchdog, or longer** (`scripts/wdboot.sh "" 900`), to see whether it reaches
+  `sys.boot_completed`.
+- **adbd shows `offline`** (same in 22.2 recovery). No adbd log lines at all; check whether adbd starts,
+  and its FunctionFS setup (`init.sony.usb.rc` / `init.usb.configfs.rc` vs our 3.4 `android_usb` gadget).
+- Crash loops: `android.hardware.audio.service` aborts in `ProcessState::setThreadPoolMaxThreadCount`
+  (binder: compare with what the 3.4 binder driver supports); `configstore@1.1-service` aborts with
+  "Could not register ISurfaceFlingerConfigs" (removed from the manifest in `c6ebbf7` but still
+  installed by some makefile: drop the package).
+
 Seen in logs, not fixed yet: `LOOP_SET_BLOCK_SIZE` unsupported (warning only), no `/metadata`,
 `/dev/console` missing, `init.boringssl.zygote32.rc` symlink loop, cpuset/blkio cgroups missing,
 `binderfs` missing (falls back to /dev/binder). No Sony logo on warm restarts (cosmetic, check cold boot).
