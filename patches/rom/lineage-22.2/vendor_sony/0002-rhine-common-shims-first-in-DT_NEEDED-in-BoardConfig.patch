@@ -1,0 +1,86 @@
+From 3d5aaa242eb0085ea0e34e57d2a12ab4ac0efca8 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 00:49:14 +0100
+Subject: [PATCH] rhine-common: shims first in DT_NEEDED, in BoardConfig order
+
+patchelf --add-needed prepends, so the first conversion put the shims in
+reverse order: libcammw.so and camera.vendor.qcom.so listed libsensor.so
+before libshim_cald.so. The camera then built SensorManager with the
+shim's (old-layout) constructor but ran Android 15 libsensor's methods
+on it, and crashed in Parcel::writeString16 from
+BpSensorServer::getRuntimeSensorList (excalibur SensorUtil, camera open).
+Re-applied with the fixed scripts/shim-blobs.sh.
+
+Tested on amami: the front camera opens through the HAL1 wrapper and
+returns its parameters; no more SensorManager crash.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ .../proprietary/lib/hw/camera.vendor.qcom.so  | Bin 177481 -> 251281 bytes
+ rhine-common/proprietary/lib/libcammw.so      | Bin 261653 -> 278085 bytes
+ rhine-common/proprietary/vendor/bin/iddd      | Bin 114045 -> 122297 bytes
+ .../proprietary/vendor/bin/mm-qcamera-daemon  | Bin 18785 -> 26029 bytes
+ 4 files changed, 0 insertions(+), 0 deletions(-)
+
+diff --git a/rhine-common/proprietary/lib/hw/camera.vendor.qcom.so b/rhine-common/proprietary/lib/hw/camera.vendor.qcom.so
+index 15511a4cbc2a641d0e43c79b33fb913ceddea6be..c533a03c6718b757b92c4f78f792aeda72286b8d 100644
+GIT binary patch
+delta 381
+zcmX^4ifiI({s}sad=quWSr0HWFdW$Esm)l=$iTqBaDa({;Q|E5gfcLIFdIl*fPn!l
+zufWW}U;x1-p$rTlj3VE_%)l@Kf+vJBFn};jo{52hLE#EBgTfOCE?{I}0AY|k3j@RE
+z$&3nl&B6uSg$o$P*bG31G%z#Bhk$H{U=|3)Fr9&c0i=l;WFW|}E6fZ9+at>um%rS?
+zbU%3V21dTk6B(l!w;O~q?cjn6$!xzL%oNBtc>|*WNPG!ceDemzsbFQjT-zBFnBD|?
+z<YXolr{)#s7wHw}GcbU78JW59$%#2BXac#ZMTuY`aJcY<K*HyDFob?PoplRS1m^^1
+V1}+8$2KkWbX<L{cPYx)N007&;RA2xA
+
+delta 168
+zcmbQZn*Zc0t_eDf+!J-hSrZr;7!o#mYBP#5F)%QE*v!Q6;V=Y8FfuSiY<|h8l{Z;{
+zDWO@oV7qVuqZpe(0TTm50u#gAU<No~fwHDEFfgz&FfcHKi~<?6nTa7{dt@2o@|W8h
+snBN9VFfcGMGB7aQ4~Ed^p!DwPrdOCFI188<xEL51-Ud&fc7^#d0A-9P`Tzg`
+
+diff --git a/rhine-common/proprietary/lib/libcammw.so b/rhine-common/proprietary/lib/libcammw.so
+index 8caff781ca763b3a86b679eea45fe20934d6cf09..131afb5180675c2421a280b6fae65e0af3564c00 100644
+GIT binary patch
+delta 286
+zcmbRGhyUmwfeAW{JQH=rSsNG`7#cQuax;c9GJpUJ1A_tt>&P)MfG`_KSb%{6EDw@%
+zU}0czU}12PV*q2AJQD*0!xtMChA%M?9KguH5U@FuF<HNv$FQBpkg=V|kZC)QA+uvP
+z2gnEo7KTsLL+3EdbAol)urLH{ubso(?7X>z@v;mf!{$at2gd0ie3@9bYg}Z0!MM4E
+z@uAH2m*<(S87EI*6oAWIWZcg9fccV)UQT9GacW+1evw{rJ_7@YmywwppPZPJ0v3Sy
+g;GqnJzC8WmALa;<L%0|i7(PvR{L6f0vV*Ar0LaZoD*ylh
+
+delta 140
+zcmX^5M_}q7{s}saToZN0SsfS|7#ucwax;oDF)%P(`NPa`MTP~8!7`gyGA8R!zQE|v
+z%wyQjW60RfW5~3f$B@}En}dOcf#Cr&!{zCrbC~5h!Mgr1GdOIoox|MhyiI}SvJ4*s
+fBLf4&Q5gm>y=6M1ElUJQ8y5ou!{zCTwk%fw9ws9g
+
+diff --git a/rhine-common/proprietary/vendor/bin/iddd b/rhine-common/proprietary/vendor/bin/iddd
+index 69543a6a745fc8ceb0d987038a6b4666ab97edbc..0727f371249f1d44e5c6286ae57a96e08b4f428f 100644
+GIT binary patch
+delta 263
+zcmezSi*4s__6a(SJQH=rIU5)m7(ke1I%5!{@Wg~Kp^OX+3=9Vt85k6pz<3TX0|N-N
+zfy4zE7{Kxu7#SE0n80`kF9QPz!{nJ57#K3{FfwG=FoAIZBLhRg=1fK*@#ftU+jmPa
+zKFj3*X}!S6kUD*38>2iYSmhl?hJfuC+ZgpVw@cJ88Zd62!05xX{lW^y7ACkr4p<<S
+zX*=TvMr)qwDtj0u6mv3@iZe2Ei{mp>QuK=RL5>7FF@y)=RGaCZdl(ZyHgYjAFr-f3
+MxQFq~<Ofm$01MPR{r~^~
+
+delta 139
+zcmdnFoBi)Ewh20nToZN0IUN`o7(ke1I%5!{@Wg~KqD%}73^sch8Ej;jz!)U!uz4k;
+zkoe>aj1JAaCARODV0@O#A;84Iuz``mX8OuDMtM%K>OG7M4%;ubG3sk>yTE9}!^_CP
+cz@WmzzyP9!r<dMgOaSTP0$DKq?j6Q604_rz0RR91
+
+diff --git a/rhine-common/proprietary/vendor/bin/mm-qcamera-daemon b/rhine-common/proprietary/vendor/bin/mm-qcamera-daemon
+index 6c5fdfa2c400286f926bd9b88602da9d2a17835f..3bfcd354cf210c8f3a990421b9ced1c73a28dcd1 100644
+GIT binary patch
+delta 262
+zcmaDjiE-^|#tAx%+!J-hSrZr;7!oFWz7Az%U|?VfU|?WKfZ!>t3=AO51`-!wU;xX5
+z<O&!V7z!8|*04e_OrD8>fgvP?fgz*>f+H9i7$P=%GHzktY|9z1%?Z*2GCOecQWJSj
+zu&NZ0inAu-{F@UQYgji=lwH8KIfT)fg^^)%B4YsK=83YoT$`Ud8?)%<WF{r%r4;37
+zrsx&tGce?2CMCz0mSpCDc?=N8IkP}$lgY9k@sc3xxEL510$CUsSQr=>95^AedXwjR
+J9GS!=005q%Gn@bb
+
+delta 139
+zcmZ2`n(^Tz#tAx%oD+4$Srr%=7!)RYz7}O-U|^8&U|^7lfM5?s1_qDKos3)9CvRYM
+z*lf!gug&=+n1SJmGXsOk<fSI^oM4q6AXR5g#Q8TRn6R)iGB7ZxPEJgTR|F~LVqjn}
+bVPRlkVPIfz;ACI`$?7pfXtT*TQ;q-tn)Dp3
+
