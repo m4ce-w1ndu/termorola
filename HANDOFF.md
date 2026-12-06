@@ -23,11 +23,23 @@ Fixed tonight (each found from logs on the phone):
   filler (`c85173df755`) hung the kernel before userspace and is reverted (`e20de55d411`); cause unknown.
 - configstore@1.1-service overridden away (msm8974-common/termorola/Android.mk).
 
+Later the same night (2026-12-07 00:00):
+- Crash loops fixed: LineageOS 22.2's linker dropped `LD_SHIM_LIBS`, so `TARGET_LD_SHIM_LIBS` was dead.
+  `scripts/shim-blobs.sh` now writes the shims into the blobs (`patchelf --add-needed`, vendor/sony
+  `5622070`); `libshim_cald` exports `Singleton<SensorManager>::sLock`; stub `libcnefeatureconfig` for
+  netmgrd. rild (qcril talks to the modem), mm-qcamera-daemon, netmgrd, media stay up.
+- Wi-Fi: kernel `68e84b26212` adds `IFA_FLAGS` to RTM_NEWADDR (NetworkStack dropped every address
+  message, so DHCP leases never completed provisioning); `pmf=0` in the supplicant overlay (rhine-common
+  `132c13a`: WPA2/WPA3-transition APs rejected the association). Connects to a Pixel hotspot with
+  working DNS/internet. On the old WPA2 repeater "Entrata" traffic was very lossy at driver level
+  (laptop->phone pings 80-90% lost), untested with pmf=0 / against 18.1.
+
 Next:
-1. Sony logo: the bootloader passes no `mdss_mdp.panel=` arg, so continuous splash is off and the kernel
+1. Wi-Fi: recheck the home network with pmf=0; vibration: motor and kernel work (direct
+   `timed_output` write buzzes), Android path unclear (HIDL 1.0 HAL knows only CLICK).
+2. Sony logo: the bootloader passes no `mdss_mdp.panel=` arg, so continuous splash is off and the kernel
    re-inits the panel 1.5 s in (logo gone, black until the boot animation, now ~20 s).
-2. Remaining crash loops: `mm-qcamera-daemon` (missing `SensorManager` symbol), `netmgrd`
-   (`libcnefeatureconfig.so`, CNE was removed), `vendor.ril-daemon`; then telephony/wifi/camera checks.
+   Also: lmkd logs `/proc/zoneinfo parse error` (3.4 format), adbd restarts can take ~2 min.
 3. Kernel test suites (`tests/kernel/*`) on tonight's kernel need the 18.1 system (not run yet).
 4. Later: rename leftover "bonsai" (kernel build user/host, branch, distrobox) to termorola;
    compare `TARGET_CPU_VARIANT := krait` against `generic`; microG, RAM baseline, slimming.

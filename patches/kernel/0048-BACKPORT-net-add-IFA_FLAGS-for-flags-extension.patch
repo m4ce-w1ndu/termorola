@@ -1,0 +1,85 @@
+From 68e84b26212d1e73cd71e9a8a8079322135802ad Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 23:39:45 +0100
+Subject: [PATCH] BACKPORT: net: add IFA_FLAGS for flags extension
+
+Android's NetworkStack (RtNetlinkAddressMessage.parse) drops every
+RTM_NEWADDR without IFA_FLAGS ("unparsable netlink msg"), so IpClient
+never saw the address it had just configured from DHCP: Wi-Fi got a
+lease (192.168.1.16), provisioning never completed, and the connection
+was torn down after ~6 s ("can't obtain an IP address").
+
+Upstream ad6c81135f8d (3.14) adds IFA_FLAGS to IPv4 and IPv6 address
+messages. Backported to the 3.4 fill functions and message sizes; IPv4
+addresses have no lifetimes on 3.4, so their IFA_FLAGS carries
+IFA_F_PERMANENT like the ifaddrmsg header. The extended flags and the
+policy entries for setting IFA_FLAGS from user space are left out.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ include/linux/if_addr.h | 1 +
+ net/ipv4/devinet.c      | 6 +++++-
+ net/ipv6/addrconf.c     | 6 ++++--
+ 3 files changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/include/linux/if_addr.h b/include/linux/if_addr.h
+index 23357ab81a7..2f0da06a2bc 100644
+--- a/include/linux/if_addr.h
++++ b/include/linux/if_addr.h
+@@ -28,6 +28,7 @@ enum {
+ 	IFA_ANYCAST,
+ 	IFA_CACHEINFO,
+ 	IFA_MULTICAST,
++	IFA_FLAGS,
+ 	__IFA_MAX,
+ };
+ 
+diff --git a/net/ipv4/devinet.c b/net/ipv4/devinet.c
+index d955f1592de..992b43b03bc 100644
+--- a/net/ipv4/devinet.c
++++ b/net/ipv4/devinet.c
+@@ -1256,7 +1256,8 @@ static inline size_t inet_nlmsg_size(void)
+ 	       + nla_total_size(4) /* IFA_ADDRESS */
+ 	       + nla_total_size(4) /* IFA_LOCAL */
+ 	       + nla_total_size(4) /* IFA_BROADCAST */
+-	       + nla_total_size(IFNAMSIZ); /* IFA_LABEL */
++	       + nla_total_size(IFNAMSIZ) /* IFA_LABEL */
++	       + nla_total_size(4);  /* IFA_FLAGS */
+ }
+ 
+ static int inet_fill_ifaddr(struct sk_buff *skb, struct in_ifaddr *ifa,
+@@ -1288,6 +1289,9 @@ static int inet_fill_ifaddr(struct sk_buff *skb, struct in_ifaddr *ifa,
+ 	if (ifa->ifa_label[0])
+ 		NLA_PUT_STRING(skb, IFA_LABEL, ifa->ifa_label);
+ 
++	/* 3.4 IPv4 addresses have no lifetimes: report them permanent, as ifa_flags above */
++	NLA_PUT_U32(skb, IFA_FLAGS, ifa->ifa_flags | IFA_F_PERMANENT);
++
+ 	return nlmsg_end(skb, nlh);
+ 
+ nla_put_failure:
+diff --git a/net/ipv6/addrconf.c b/net/ipv6/addrconf.c
+index 269a7c6395b..3b31a2097ab 100644
+--- a/net/ipv6/addrconf.c
++++ b/net/ipv6/addrconf.c
+@@ -3703,7 +3703,8 @@ static inline int inet6_ifaddr_msgsize(void)
+ {
+ 	return NLMSG_ALIGN(sizeof(struct ifaddrmsg))
+ 	       + nla_total_size(16) /* IFA_ADDRESS */
+-	       + nla_total_size(sizeof(struct ifa_cacheinfo));
++	       + nla_total_size(sizeof(struct ifa_cacheinfo))
++	       + nla_total_size(4)  /* IFA_FLAGS */;
+ }
+ 
+ static int inet6_fill_ifaddr(struct sk_buff *skb, struct inet6_ifaddr *ifa,
+@@ -3741,7 +3742,8 @@ static int inet6_fill_ifaddr(struct sk_buff *skb, struct inet6_ifaddr *ifa,
+ 	}
+ 
+ 	if (nla_put(skb, IFA_ADDRESS, 16, &ifa->addr) < 0 ||
+-	    put_cacheinfo(skb, ifa->cstamp, ifa->tstamp, preferred, valid) < 0) {
++	    put_cacheinfo(skb, ifa->cstamp, ifa->tstamp, preferred, valid) < 0 ||
++	    nla_put_u32(skb, IFA_FLAGS, ifa->flags) < 0) {
+ 		nlmsg_cancel(skb, nlh);
+ 		return -EMSGSIZE;
+ 	}

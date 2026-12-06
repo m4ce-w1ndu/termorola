@@ -1,0 +1,64 @@
+From e3462b3b563b519a9d0aa2316102114fd8ec7582 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 23:38:00 +0100
+Subject: [PATCH] msm8974-common: stub libcnefeatureconfig for netmgrd
+
+The CNE blobs were dropped, but netmgrd's libcneapiclient.so still needs
+libcnefeatureconfig.so, for isFeatureEnabled() only, so netmgrd failed to
+link and restarted every ~5 s. Report every CNE feature as disabled.
+
+Tested on amami: netmgrd stays up.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ msm8974.mk                   | 3 ++-
+ termorola/Android.bp         | 7 +++++++
+ termorola/cnefeatureconfig.c | 9 +++++++++
+ 3 files changed, 18 insertions(+), 1 deletion(-)
+ create mode 100644 termorola/cnefeatureconfig.c
+
+diff --git a/msm8974.mk b/msm8974.mk
+index 2f8f018..4268830 100644
+--- a/msm8974.mk
++++ b/msm8974.mk
+@@ -37,7 +37,8 @@ PRODUCT_COPY_FILES += \
+ # No configstore HAL (Android 15 framework matrices don't list it)
+ PRODUCT_PACKAGES += \
+     termorola-no-configstore \
+-    termorola_rngd
++    termorola_rngd \
++    libcnefeatureconfig
+ 
+ # Audio
+ PRODUCT_PACKAGES += \
+diff --git a/termorola/Android.bp b/termorola/Android.bp
+index d6ce9de..49b34a6 100644
+--- a/termorola/Android.bp
++++ b/termorola/Android.bp
+@@ -5,3 +5,10 @@ cc_binary {
+     init_rc: ["termorola_rngd.rc"],
+     cflags: ["-Wall", "-Werror"],
+ }
++
++cc_library_shared {
++    name: "libcnefeatureconfig",
++    vendor: true,
++    srcs: ["cnefeatureconfig.c"],
++    cflags: ["-Wall", "-Werror"],
++}
+diff --git a/termorola/cnefeatureconfig.c b/termorola/cnefeatureconfig.c
+new file mode 100644
+index 0000000..672cf9c
+--- /dev/null
++++ b/termorola/cnefeatureconfig.c
+@@ -0,0 +1,9 @@
++/*
++ * Stub libcnefeatureconfig.so. The CNE blobs were dropped from this port, but netmgrd's
++ * libcneapiclient.so still links against this library, for this one function only. Report every
++ * CNE feature as disabled.
++ */
++__attribute__((visibility("default"))) int isFeatureEnabled(int feature) {
++    (void)feature;
++    return 0;
++}

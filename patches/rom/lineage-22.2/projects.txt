@@ -9,3 +9,4 @@ hardware/qcom-caf/common
 hardware/qcom-caf/msm8974/display
 hardware/ril
 packages/modules/adb
+vendor/sony

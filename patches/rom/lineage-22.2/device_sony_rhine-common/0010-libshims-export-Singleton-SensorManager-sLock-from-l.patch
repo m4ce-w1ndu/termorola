@@ -1,0 +1,68 @@
+From 6595c896cb71ade5679295b4f95f0d12ebe9797c Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 23:38:00 +0100
+Subject: [PATCH] libshims: export Singleton<SensorManager>::sLock from
+ libshim_cald
+
+libcammw.so (mm-qcamera-daemon) imports android::Singleton<SensorManager>::sLock
+and failed to link ("cannot locate symbol ..._ZN7android9SingletonINS_13SensorManagerEE5sLockE"),
+so qcamerasvr restarted every ~5 s. With Android 15's headers the
+ANDROID_SINGLETON_STATIC_INSTANCE definition of sLock comes out hidden;
+define it in C with default visibility (a bare pthread_mutex_t on bionic) and
+keep only sInstance and the explicit instantiation in SensorManager.cpp.
+
+Tested on amami: mm-qcamera-daemon stays up.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ libshims/Android.mk                           |  1 +
+ libshims/gui/SensorManager.cpp                |  5 ++++-
+ libshims/symbols/SingletonSensorManagerLock.c | 10 ++++++++++
+ 3 files changed, 15 insertions(+), 1 deletion(-)
+ create mode 100644 libshims/symbols/SingletonSensorManagerLock.c
+
+diff --git a/libshims/Android.mk b/libshims/Android.mk
+index 9612be9..989ba4a 100644
+--- a/libshims/Android.mk
++++ b/libshims/Android.mk
+@@ -21,6 +21,7 @@ include $(CLEAR_VARS)
+ LOCAL_SRC_FILES := \
+     gui/SensorManager.cpp \
+     symbols/Parcel.cpp \
++    symbols/SingletonSensorManagerLock.c \
+     utils/VectorImpl.cpp
+ 
+ LOCAL_C_INCLUDES := \
+diff --git a/libshims/gui/SensorManager.cpp b/libshims/gui/SensorManager.cpp
+index c23dc55..ef8b0d0 100644
+--- a/libshims/gui/SensorManager.cpp
++++ b/libshims/gui/SensorManager.cpp
+@@ -39,7 +39,10 @@ namespace android {
+ 
+ static String16 gPackageName = String16("packageName");
+ 
+-ANDROID_SINGLETON_STATIC_INSTANCE(SensorManager)
++// Not ANDROID_SINGLETON_STATIC_INSTANCE: with Android 15's headers its sLock comes out hidden,
++// and libcammw.so imports it. sLock is defined, exported, in symbols/SingletonSensorManagerLock.c.
++template<> SensorManager* Singleton<SensorManager>::sInstance(nullptr);  // NOLINT
++template class Singleton<SensorManager>;
+ 
+ SensorManager::SensorManager()
+     : mSensorList(0)
+diff --git a/libshims/symbols/SingletonSensorManagerLock.c b/libshims/symbols/SingletonSensorManagerLock.c
+new file mode 100644
+index 0000000..20e46ec
+--- /dev/null
++++ b/libshims/symbols/SingletonSensorManagerLock.c
+@@ -0,0 +1,10 @@
++/*
++ * android::Singleton<android::SensorManager>::sLock for libcammw.so (mm-qcamera-daemon).
++ * The shim's ANDROID_SINGLETON_STATIC_INSTANCE(SensorManager) only emits sInstance with
++ * Android 15's headers, and the daemon fails to link without sLock. android::Mutex is a bare
++ * pthread_mutex_t on bionic, and Mutex::PRIVATE is the default (zero) initializer.
++ */
++#include <pthread.h>
++
++__attribute__((visibility("default"))) pthread_mutex_t singleton_sensormanager_lock
++    __asm__("_ZN7android9SingletonINS_13SensorManagerEE5sLockE") = PTHREAD_MUTEX_INITIALIZER;

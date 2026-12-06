@@ -32,7 +32,8 @@ case "${1:-build}" in
     cp "$KOUT/arch/arm/boot/zImage" "$P/zImage"
     # kernel source for Lineage's generated uapi headers (TARGET_KERNEL_SOURCE in msm8974-common)
     ln -sfn ../../../kernel-msm8974 "$ROOT/src/lineage-22.2/kernel/sony/msm8974"
-    strings "$KOUT/arch/arm/boot/Image" | grep -m1 '^Linux version'; ls -la "$P" ;;
+    # grep -m1 closes the pipe early: SIGPIPE for strings must not fail the step under pipefail
+    { strings "$KOUT/arch/arm/boot/Image" | grep -m1 "^Linux version"; } || true; ls -la "$P" ;;
   build)
     [ -f "$KOUT/.config" ] || eval $M $DEFCONFIG
     if command -v bear >/dev/null; then
