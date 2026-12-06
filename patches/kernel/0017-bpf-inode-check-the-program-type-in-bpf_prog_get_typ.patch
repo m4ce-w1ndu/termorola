@@ -1,4 +1,4 @@
-From 2ba6fbc9cf5ed9454caaeac3c341e47c538c45a2 Mon Sep 17 00:00:00 2001
+From c0febb6585e65f98293fef99907fdda9295bf9cb Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:58:08 +0100
 Subject: [PATCH] bpf: inode: check the program type in

@@ -1,4 +1,4 @@
-From 4c95a56925f6a50f67bcd568735715c3c05bd876 Mon Sep 17 00:00:00 2001
+From 845681f2a0c38990bcbe85c3d6556afe1ee62ebe Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:33:49 +0100
 Subject: [PATCH] msm8974-common: build the shims and camera wrapper on Android

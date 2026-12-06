@@ -1,4 +1,4 @@
-From 9f78f06e74ca7d451af88d75a0130b33ae8116b2 Mon Sep 17 00:00:00 2001
+From 213256c94ead1e21691511862e7b07d98b5c9df1 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:24:22 +0100
 Subject: [PATCH] bpf: verifier: allow unaligned packet access on ARMv6+

@@ -1,4 +1,4 @@
-From 3c91cebf503b8c0c630e16b237e9e2fc15569c9d Mon Sep 17 00:00:00 2001
+From ae0f91080e4cd1fb75c5cb8a3e771e3751790723 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:53:00 +0100
 Subject: [PATCH] net: register the SCHED_CLS and SCHED_ACT eBPF program types

@@ -1,4 +1,4 @@
-From ceb708c767aa4e3336e45c5e97c7ff683a007ee7 Mon Sep 17 00:00:00 2001
+From 7debe6b5cd702d0db54e5108ec75dc27e6d7b6e6 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 15:46:39 +0100
 Subject: [PATCH] msm8974-common: software KeyMint instead of keymaster 3.0

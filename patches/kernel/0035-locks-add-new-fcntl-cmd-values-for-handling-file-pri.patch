@@ -1,4 +1,4 @@
-From 0b35e3e2c5e474ff090fea129b566744ea2f0c04 Mon Sep 17 00:00:00 2001
+From 78e1df0c4fa1d50839f572b163706628d3fa8f82 Mon Sep 17 00:00:00 2001
 From: Jeff Layton <jlayton@redhat.com>
 Date: Mon, 3 Feb 2014 12:13:10 -0500
 Subject: [PATCH] locks: add new fcntl cmd values for handling file private

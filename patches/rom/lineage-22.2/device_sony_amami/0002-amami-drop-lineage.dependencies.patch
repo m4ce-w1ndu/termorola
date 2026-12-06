@@ -1,4 +1,4 @@
-From dc65c4c0d34552ebb1b9aacec422faba2db6cf63 Mon Sep 17 00:00:00 2001
+From 66324ecbe96ed7cd0d329030f2d08c31dcd2ef45 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 00:03:07 +0100
 Subject: [PATCH] amami: drop lineage.dependencies

@@ -1,4 +1,4 @@
-From 7996d4d2dc1d8f2127eaa4984059798c2b0197fd Mon Sep 17 00:00:00 2001
+From 8c0a3658f13a0424cb4a1ecf238ccae03f92c858 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:43:01 +0100
 Subject: [PATCH] net: run cgroup-bpf programs on ingress, egress and inet

@@ -1,4 +1,4 @@
-From ccbae492cf118a9384865ce755b965a407e63a25 Mon Sep 17 00:00:00 2001
+From 8f3e287f23b7d7f1f4aa9b3851096774f3ebbfea Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 03:10:08 +0100
 Subject: [PATCH] kbuild: create directory for make O=dir

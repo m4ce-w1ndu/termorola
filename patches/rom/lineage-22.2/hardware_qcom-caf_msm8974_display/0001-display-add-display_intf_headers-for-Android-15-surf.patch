@@ -1,4 +1,4 @@
-From 9cc0d1815b39d6019bd80d4ac159d58a3dd0994e Mon Sep 17 00:00:00 2001
+From cc4219d49dfc662729762ccfa1f0d43310459ce3 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 00:04:12 +0100
 Subject: [PATCH] display: add display_intf_headers for Android 15

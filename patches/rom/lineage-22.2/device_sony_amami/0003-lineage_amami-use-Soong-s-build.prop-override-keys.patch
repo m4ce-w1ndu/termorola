@@ -1,4 +1,4 @@
-From 9d76925e69570c0eae3fc22d675b927260e3a679 Mon Sep 17 00:00:00 2001
+From fad31e6ad2bd459e8cd87c0e8919f88706053273 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:34:46 +0100
 Subject: [PATCH] lineage_amami: use Soong's build.prop override keys

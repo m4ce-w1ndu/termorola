@@ -1,4 +1,4 @@
-From 62ec4a320ee7ae87611fe28f9f5c55989c18b6b6 Mon Sep 17 00:00:00 2001
+From 535ae38aa944bcc306e8b6b21ba25673aabd1b22 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:25:25 +0100
 Subject: [PATCH] vfs: guard the uapi RENAME_* flags against libc's definitions

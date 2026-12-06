@@ -1,4 +1,4 @@
-From fa8298ecfa4d0b211e4106cf14ee4c9116fe9c02 Mon Sep 17 00:00:00 2001
+From 3487bcb12ea4ae2917cefac193e2d6ed5db3e5a0 Mon Sep 17 00:00:00 2001
 From: Chenbo Feng <fengc@google.com>
 Date: Wed, 18 Oct 2017 13:00:24 -0700
 Subject: [PATCH] BACKPORT: security: bpf: Add LSM hooks for bpf object related

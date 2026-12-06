@@ -1,4 +1,4 @@
-From 7fee6299f066f1c276b26d8d876f168193937440 Mon Sep 17 00:00:00 2001
+From 4a913477efe26ffc309e520cda198baeea46f3b0 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:19:03 +0100
 Subject: [PATCH] ARM: configs: amami: enable BPF_SYSCALL

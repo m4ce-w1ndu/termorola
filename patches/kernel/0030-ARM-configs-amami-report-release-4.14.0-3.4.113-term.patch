@@ -1,4 +1,4 @@
-From 56b2ddfb18c53e865cd719b4286aac796d439657 Mon Sep 17 00:00:00 2001
+From 6e3430f61580d518c54fc44f64fb957b46756354 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:24:22 +0100
 Subject: [PATCH] ARM: configs: amami: report release 4.14.0-3.4.113-termorola

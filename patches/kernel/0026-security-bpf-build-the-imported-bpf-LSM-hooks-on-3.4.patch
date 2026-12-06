@@ -1,4 +1,4 @@
-From 1894d34141e7c01c83034a1a5dc97ceee30ed4d2 Mon Sep 17 00:00:00 2001
+From 0b08de0131147fb1cad16327e52e6793d6fc7818 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:24:22 +0100
 Subject: [PATCH] security: bpf: build the imported bpf LSM hooks on 3.4

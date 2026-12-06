@@ -1,4 +1,4 @@
-From ccb9ba0cfd2fd0a9fa644d9944824908b558eab3 Mon Sep 17 00:00:00 2001
+From 0c648d91f00e18c983a46dbd6546e18bac6e3fd0 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:18:15 +0100
 Subject: [PATCH] bpf: hashtab: use hlist_nulls ops in the LRU map paths

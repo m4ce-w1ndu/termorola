@@ -1,4 +1,4 @@
-From 486f4ed5d53b53eceb783128cd050a96c83c7dee Mon Sep 17 00:00:00 2001
+From a46b3d9fec161c31c58ce363b0f65d1236b8e555 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 15:39:19 +0100
 Subject: [PATCH] rhine-common: persist logcat to /data from late-fs on

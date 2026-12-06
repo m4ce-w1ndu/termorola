@@ -1,4 +1,4 @@
-From abf4811beb0c2f6231a6d2950f30fe8b0e598098 Mon Sep 17 00:00:00 2001
+From 5c3768acfafdd793cabf3b4923f024f50f03e64f Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 00:01:19 +0100
 Subject: [PATCH] amami: use the Termorola prebuilt kernel on LineageOS 22.2

@@ -1,4 +1,4 @@
-From f4ade77682d6ef11418cae04ac71e85e152b7e62 Mon Sep 17 00:00:00 2001
+From 7e8133b005f742a40eb95a1af64e46ab36233543 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:53:00 +0100
 Subject: [PATCH] netfilter: import xt_bpf from the a6010 backport (verbatim)

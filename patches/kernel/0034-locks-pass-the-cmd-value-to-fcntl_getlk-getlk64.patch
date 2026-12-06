@@ -1,4 +1,4 @@
-From 6b9cd84635cccac77defa9959153a5ae8ef81f78 Mon Sep 17 00:00:00 2001
+From 1cb56085f34a7f3877db1350e0232963d810db80 Mon Sep 17 00:00:00 2001
 From: Jeff Layton <jlayton@redhat.com>
 Date: Mon, 3 Feb 2014 12:13:09 -0500
 Subject: [PATCH] locks: pass the cmd value to fcntl_getlk/getlk64

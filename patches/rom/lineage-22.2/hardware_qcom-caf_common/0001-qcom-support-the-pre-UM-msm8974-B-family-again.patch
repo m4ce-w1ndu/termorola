@@ -1,4 +1,4 @@
-From b0aacb602d0e25e6d8814e9bd5f411d3d214b556 Mon Sep 17 00:00:00 2001
+From cbea1b4c48fa0dd9e1ce245f1bfabadf77e9c0e2 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:57:48 +0100
 Subject: [PATCH] qcom: support the pre-UM msm8974 (B) family again

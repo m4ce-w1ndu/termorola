@@ -1,4 +1,4 @@
-From 187be5ac68de00d65e071b0a05e909c0bc1a3292 Mon Sep 17 00:00:00 2001
+From 8260482aab4ebe22b7bbdaad5bc39fa7add2f2bb Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 15:12:36 +0100
 Subject: [PATCH] rhine-common: ext4 /data only

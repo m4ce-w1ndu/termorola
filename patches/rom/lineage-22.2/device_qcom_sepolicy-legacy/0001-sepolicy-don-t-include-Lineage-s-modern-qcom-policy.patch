@@ -1,4 +1,4 @@
-From c2f13932dc63a98fe779c0d968b4819e831aac53 Mon Sep 17 00:00:00 2001
+From bdab6bfad6a874e3720916684c73683f49635df4 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 09:42:39 +0100
 Subject: [PATCH] sepolicy: don't include Lineage's modern-qcom policy

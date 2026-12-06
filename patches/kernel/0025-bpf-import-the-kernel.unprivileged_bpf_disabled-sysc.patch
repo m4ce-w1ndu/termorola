@@ -1,4 +1,4 @@
-From 4f4f879aa4661ff83c17754d7dc8fd0efff9c62a Mon Sep 17 00:00:00 2001
+From a039809015273853aa7ce261f3c038f84dd73519 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:19:34 +0100
 Subject: [PATCH] bpf: import the kernel.unprivileged_bpf_disabled sysctl

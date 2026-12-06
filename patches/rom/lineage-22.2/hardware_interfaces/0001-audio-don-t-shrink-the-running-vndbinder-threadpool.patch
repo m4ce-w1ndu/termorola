@@ -1,0 +1,44 @@
+From 2892b5e64a1e85a1546f2fb073a0fc75fdb7aa26 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 23:08:02 +0100
+Subject: [PATCH] audio: don't shrink the running vndbinder threadpool
+
+With vndservicemanager installed (shipping API <= 29 devices, which
+base_vendor.mk still gives it to) the service starts the /dev/vndbinder
+threadpool with the default 15 threads, then calls
+ABinderProcess_setThreadPoolMaxThreadCount(1) on the same ProcessState,
+and libbinder aborts: "Binder threadpool cannot be shrunk after
+starting". audioserver dies with it, media.audio_policy never appears,
+and system_server aborts in ExternalCaptureStateTracker.connect().
+
+Only cap the pool when vndbinder hasn't started it.
+
+Tested on amami (Android 15, shipping API 18): audio HAL and audioserver
+stay up, system_server reaches boot_completed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+Change-Id: Idbe8b8546dff7bf3fa72934ba88768b576ea4de5
+---
+ audio/common/all-versions/default/service/service.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/audio/common/all-versions/default/service/service.cpp b/audio/common/all-versions/default/service/service.cpp
+index 1557a95..61cd87e 100644
+--- a/audio/common/all-versions/default/service/service.cpp
++++ b/audio/common/all-versions/default/service/service.cpp
+@@ -78,9 +78,12 @@ int main(int /* argc */, char* /* argv */ []) {
+     if (::android::ProcessState::isVndservicemanagerEnabled()) {
+         ::android::ProcessState::initWithDriver("/dev/vndbinder");
+         ::android::ProcessState::self()->startThreadPool();
++    } else {
++        // Termorola: with vndservicemanager (shipping API <= 29 devices) the pool above is the
++        // same ProcessState and is already running with the default size; shrinking it now
++        // aborts in libbinder ("Binder threadpool cannot be shrunk after starting").
++        ABinderProcess_setThreadPoolMaxThreadCount(1);
+     }
+-
+-    ABinderProcess_setThreadPoolMaxThreadCount(1);
+     ABinderProcess_startThreadPool();
+ 
+     const int32_t defaultValue = -1;

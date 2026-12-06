@@ -1,4 +1,4 @@
-From 89f2c662fd0c877419fa1ecd12d392120c218aad Mon Sep 17 00:00:00 2001
+From 66c447d62fbbf9adbeb94bace6e4cc02439787ba Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:24:22 +0100
 Subject: [PATCH] init: optionally report a different release through uname()

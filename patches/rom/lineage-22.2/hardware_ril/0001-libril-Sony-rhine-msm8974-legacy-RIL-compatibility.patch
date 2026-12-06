@@ -1,4 +1,4 @@
-From 35dcf0b4063b955fdc42856416cb11de8d9f4b9b Mon Sep 17 00:00:00 2001
+From ccfd9ccba056ddd96701bfac9179060c14659aec Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 02:37:04 +0100
 Subject: [PATCH] libril: Sony rhine (msm8974) legacy RIL compatibility

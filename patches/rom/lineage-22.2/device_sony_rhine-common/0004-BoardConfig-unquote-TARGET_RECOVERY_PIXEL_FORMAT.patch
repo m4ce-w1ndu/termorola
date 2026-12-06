@@ -1,4 +1,4 @@
-From d496d508ce48e4e673bfcd2038be76d3d3a2df0d Mon Sep 17 00:00:00 2001
+From 08091a16c2a8f4438bf05d65f14f724d0e4c9dab Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:25:42 +0100
 Subject: [PATCH] BoardConfig: unquote TARGET_RECOVERY_PIXEL_FORMAT

@@ -9,5 +9,5 @@ export WITH_ADB_INSECURE=true
 source build/envsetup.sh >/dev/null
 lunch lineage_amami-bp1a-userdebug >/dev/null 2>&1 || { echo LUNCH FAILED; exit 1; }
 export USE_CCACHE=1 CCACHE_DIR=$ROOT/src/.ccache CCACHE_EXEC=/usr/bin/ccache
-m "$@" 2>&1 | tee "$ROOT/build22.log" | tail -60
+m "$@" 2>&1 | tee "$ROOT/build22.log"
 exit ${PIPESTATUS[0]}

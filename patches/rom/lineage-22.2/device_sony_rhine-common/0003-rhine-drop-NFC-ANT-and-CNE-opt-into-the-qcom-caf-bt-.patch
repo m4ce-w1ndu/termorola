@@ -1,4 +1,4 @@
-From 1a7fc4cd47516fc65a586ac56e5ea26d2c6bbb09 Mon Sep 17 00:00:00 2001
+From 7b0c009f1aa9f314d4ef61fb475e60330b143a18 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 02:39:58 +0100
 Subject: [PATCH] rhine: drop NFC, ANT+ and CNE; opt into the qcom-caf bt

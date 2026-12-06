@@ -1,4 +1,4 @@
-From c985ed270876779bd430adcaee021d89a2527265 Mon Sep 17 00:00:00 2001
+From a5bbca2ab51ca4ce2d335777f9f0049ea03fdce8 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 09:46:35 +0100
 Subject: [PATCH] legacy-common: define sysfs_disk_stat

@@ -1,4 +1,4 @@
-From 9fe0155e6613cf9b9a5a6188e16d344151e56272 Mon Sep 17 00:00:00 2001
+From f834789f6fcb116f4134a6484af18747ba9eb9a7 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:00:09 +0100
 Subject: [PATCH] ARM: configs: amami: enable NETFILTER_XT_MATCH_BPF

@@ -1,4 +1,4 @@
-From a04b0de88f3a26e2ec5ed32b694a587436f8e78a Mon Sep 17 00:00:00 2001
+From 6086c5ec28a9bc29eb7cd976ab8e203605976e8f Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 02:46:00 +0100
 Subject: [PATCH] msm8974-common: take libprotobuf-cpp-lite-v29 from

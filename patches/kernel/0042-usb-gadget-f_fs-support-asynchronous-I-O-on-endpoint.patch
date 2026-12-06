@@ -1,0 +1,244 @@
+From 6b64c929ff9a07b801c32b3df017ef1ab999aa00 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 21:10:49 +0100
+Subject: [PATCH] usb: gadget: f_fs: support asynchronous I/O on endpoint files
+
+Android 11+ adbd only drives FunctionFS through AIO (io_submit with
+IOCB_FLAG_RESFD); its blocking USB path was removed from AOSP. Without
+aio_read/aio_write on the endpoint files, io_submit fails with -EINVAL
+("UsbFfs: connection terminated: failed to submit read: Invalid
+argument") and adb on 22.2, system and recovery alike, stays offline.
+
+Upstream added this in 3.15 (2e4c7553cd6f "usb: gadget: f_fs: add aio
+support"), but on top of 3.15's AIO core (kiocb_set_cancel_fn, no
+retry/kick), so it can't be imported as is. This implements it with
+3.4's AIO model, the way gadgetfs (inode.c) does in this tree: one
+usb_request per iocb; writes and empty reads complete from the request
+completion; reads with data kick the iocb and copy out from ki_retry,
+which the AIO workqueue runs in the submitter's mm. priv, buffer, iovec
+copy and request are freed in ki_dtor, on the last iocb reference, so
+ki_cancel (usb_ep_dequeue) never touches a freed request. OUT buffers
+are rounded up to 1024 bytes and oversized reads fail with -EOVERFLOW,
+as in the synchronous path.
+
+Tested: builds without new warnings. On-device test pending (22.2 adbd
+over USB).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/usb/gadget/f_fs.c | 195 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 195 insertions(+)
+
+diff --git a/drivers/usb/gadget/f_fs.c b/drivers/usb/gadget/f_fs.c
+index c716179b847..8ffb875353d 100644
+--- a/drivers/usb/gadget/f_fs.c
++++ b/drivers/usb/gadget/f_fs.c
+@@ -936,6 +936,199 @@ ffs_epfile_read(struct file *file, char __user *buf, size_t len, loff_t *ptr)
+ 	return ffs_epfile_io(file, buf, len, 1);
+ }
+ 
++/*
++ * Asynchronous I/O (io_submit) on endpoint files. adbd only talks to
++ * FunctionFS through AIO since Android 11 (its blocking USB path is gone),
++ * so without this io_submit fails with -EINVAL and adb stays offline.
++ *
++ * Upstream f_fs gained AIO in 3.15 (2e4c7553cd6f "usb: gadget: f_fs: add aio
++ * support"), built on 3.15's AIO core (kiocb_set_cancel_fn, no retry/kick).
++ * This follows 3.4's AIO model instead, the way gadgetfs (inode.c) does in
++ * this tree: one usb_request per iocb; writes and empty reads complete from
++ * the request completion; reads with data kick the iocb and copy to user
++ * space from ki_retry, which the AIO workqueue runs in the submitter's mm.
++ * Everything is freed in ki_dtor (last iocb reference), so a cancel can never
++ * dequeue a request that has already been freed.
++ */
++struct ffs_aio_priv {
++	struct usb_ep		*ep;
++	struct usb_request	*req;
++	void			*buf;
++	struct iovec		*iv;		/* reads only */
++	unsigned long		nr_segs;
++	size_t			len;		/* bytes asked for */
++	unsigned		actual;
++};
++
++static void ffs_epfile_aio_dtor(struct kiocb *iocb)
++{
++	struct ffs_aio_priv *priv = iocb->private;
++
++	if (!priv)
++		return;
++	if (priv->req)
++		usb_ep_free_request(priv->ep, priv->req);
++	kfree(priv->buf);
++	kfree(priv->iv);
++	kfree(priv);
++	iocb->private = NULL;
++}
++
++/* Called with an extra iocb reference, which we drop (3.4 AIO contract). */
++static int ffs_epfile_aio_cancel(struct kiocb *iocb, struct io_event *e)
++{
++	struct ffs_aio_priv *priv = iocb->private;
++	int value = -EINVAL;
++
++	kiocbSetCancelled(iocb);
++	/* a request that already completed is simply not found (-EINVAL) */
++	if (priv && priv->req)
++		value = usb_ep_dequeue(priv->ep, priv->req);
++	aio_put_req(iocb);
++	return value;
++}
++
++static ssize_t ffs_epfile_aio_read_retry(struct kiocb *iocb)
++{
++	struct ffs_aio_priv *priv = iocb->private;
++	ssize_t total = priv->actual, len = 0;
++	char *from = priv->buf;
++	unsigned long i;
++
++	if (total > priv->len)
++		return -EOVERFLOW;	/* as the synchronous path */
++
++	for (i = 0; i < priv->nr_segs && total; i++) {
++		ssize_t this = min_t(ssize_t, priv->iv[i].iov_len, total);
++
++		if (copy_to_user(priv->iv[i].iov_base, from, this)) {
++			if (!len)
++				len = -EFAULT;
++			break;
++		}
++		total -= this;
++		len += this;
++		from += this;
++	}
++	return len;
++}
++
++static void ffs_epfile_aio_complete(struct usb_ep *ep, struct usb_request *req)
++{
++	struct kiocb *iocb = req->context;
++	struct ffs_aio_priv *priv = iocb->private;
++
++	priv->actual = req->actual;
++	if (priv->iv && req->actual)
++		kick_iocb(iocb);	/* copy out in ffs_epfile_aio_read_retry */
++	else
++		/* may drop the last reference: priv is gone after this */
++		aio_complete(iocb, req->actual ? req->actual : req->status,
++			     req->status);
++}
++
++static ssize_t ffs_epfile_aio_rw(struct kiocb *iocb, const struct iovec *iov,
++				 unsigned long nr_segs, int read)
++{
++	struct file *file = iocb->ki_filp;
++	struct ffs_epfile *epfile = file->private_data;
++	struct ffs_aio_priv *priv;
++	struct usb_request *req;
++	struct ffs_ep *ep;
++	size_t len = iocb->ki_left;
++	size_t buffer_len = read ? round_up(len, 1024) : len;
++	unsigned long i;
++	char *to;
++	ssize_t ret;
++
++	if (atomic_read(&epfile->error) || epfile->ffs->state != FFS_ACTIVE)
++		return -ENODEV;
++
++	/* Wait for the endpoint to be enabled, as the synchronous path */
++	if (!epfile->ep) {
++		if (!read)
++			return -ENODEV;
++		if (file->f_flags & O_NONBLOCK)
++			return -EAGAIN;
++		ret = wait_event_interruptible(epfile->wait, epfile->ep);
++		if (ret < 0)
++			return ret;
++	}
++	/* Halting through AIO is not supported */
++	if (!read == !epfile->in)
++		return -EINVAL;
++
++	priv = kzalloc(sizeof(*priv), GFP_KERNEL);
++	if (unlikely(!priv))
++		return -ENOMEM;
++	iocb->private = priv;
++	iocb->ki_dtor = ffs_epfile_aio_dtor;	/* frees priv on every path */
++	priv->len = len;
++	priv->nr_segs = nr_segs;
++
++	priv->buf = kzalloc(buffer_len, GFP_KERNEL);
++	if (unlikely(!priv->buf))
++		return -ENOMEM;
++	if (read) {
++		priv->iv = kmemdup(iov, nr_segs * sizeof(*iov), GFP_KERNEL);
++		if (unlikely(!priv->iv))
++			return -ENOMEM;
++		iocb->ki_retry = ffs_epfile_aio_read_retry;
++	} else {
++		for (i = 0, to = priv->buf; i < nr_segs; i++) {
++			if (copy_from_user(to, iov[i].iov_base, iov[i].iov_len))
++				return -EFAULT;
++			to += iov[i].iov_len;
++		}
++	}
++
++	spin_lock_irq(&epfile->ffs->eps_lock);
++	ep = epfile->ep;
++	if (unlikely(!ep || !ep->ep)) {
++		ret = -ENODEV;
++		goto unlock;
++	}
++	req = usb_ep_alloc_request(ep->ep, GFP_ATOMIC);
++	if (unlikely(!req)) {
++		ret = -ENOMEM;
++		goto unlock;
++	}
++	priv->ep = ep->ep;
++	priv->req = req;
++	req->buf = priv->buf;
++	req->length = buffer_len;
++	req->complete = ffs_epfile_aio_complete;
++	req->context = iocb;
++	iocb->ki_cancel = ffs_epfile_aio_cancel;
++	ret = usb_ep_queue(ep->ep, req, GFP_ATOMIC);
++	if (unlikely(ret)) {
++		iocb->ki_cancel = NULL;
++		ret = -EIO;
++	}
++unlock:
++	spin_unlock_irq(&epfile->ffs->eps_lock);
++	if (ret)
++		return ret;
++	/* reads finish in ki_retry once the completion kicks the iocb */
++	return read ? -EIOCBRETRY : -EIOCBQUEUED;
++}
++
++static ssize_t ffs_epfile_aio_read(struct kiocb *iocb, const struct iovec *iov,
++				   unsigned long nr_segs, loff_t pos)
++{
++	ENTER();
++
++	return ffs_epfile_aio_rw(iocb, iov, nr_segs, 1);
++}
++
++static ssize_t ffs_epfile_aio_write(struct kiocb *iocb, const struct iovec *iov,
++				    unsigned long nr_segs, loff_t pos)
++{
++	ENTER();
++
++	return ffs_epfile_aio_rw(iocb, iov, nr_segs, 0);
++}
++
+ static int
+ ffs_epfile_open(struct inode *inode, struct file *file)
+ {
+@@ -1035,6 +1228,8 @@ static const struct file_operations ffs_epfile_operations = {
+ 	.open =		ffs_epfile_open,
+ 	.write =	ffs_epfile_write,
+ 	.read =		ffs_epfile_read,
++	.aio_write =	ffs_epfile_aio_write,
++	.aio_read =	ffs_epfile_aio_read,
+ 	.release =	ffs_epfile_release,
+ 	.unlocked_ioctl =	ffs_epfile_ioctl,
+ };

@@ -1,0 +1,239 @@
+From c85173df75513abdc17e90d86f211801c6015fba Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 22:40:49 +0100
+Subject: [PATCH] hwrng: feed the entropy pool from the hardware RNG at boot
+
+Android 15's BoringSSL has no getrandom() on 3.4 and falls back to
+/dev/urandom, but first polls RNDGETENTCNT until the input pool holds
+256 bits. On an idle phone after boot that took about 320 s, all spent
+inside the software KeyMint called by keystore2's earlyBootEnded, which
+init waits for before starting apexd, zygote and SurfaceFlinger: five
+minutes of black screen on every boot ("nonblocking pool is
+initialized" came 8 ms before earlyBootEnded returned).
+
+Upstream solved this in 3.17 by letting hwrng feed the pool. This
+backports the minimal parts:
+- add_hwgenerator_randomness() (c84dbf61a7b3), refilling the input pool
+  up to 3/4 when random_write_wait fires (3.4 wakes writers below 128
+  bits, below BoringSSL's 256);
+- the khwrngd filler thread (be4000bc4644) and the per-device quality /
+  default_quality parameters (0f734e6e768); the thread is never stopped
+  from hwrng_init, which runs under rng_mutex;
+- msm_rng declares quality 512, so half of the Qualcomm PRNG output is
+  credited as entropy.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ drivers/char/hw_random/core.c    | 81 ++++++++++++++++++++++++++++++--
+ drivers/char/hw_random/msm_rng.c |  7 +++
+ drivers/char/random.c            | 23 +++++++++
+ include/linux/hw_random.h        |  2 +
+ include/linux/random.h           |  2 +
+ 5 files changed, 112 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/char/hw_random/core.c b/drivers/char/hw_random/core.c
+index 69ae5972713..d5733b0a99b 100644
+--- a/drivers/char/hw_random/core.c
++++ b/drivers/char/hw_random/core.c
+@@ -41,6 +41,8 @@
+ #include <linux/miscdevice.h>
+ #include <linux/delay.h>
+ #include <linux/slab.h>
++#include <linux/kthread.h>
++#include <linux/random.h>
+ #include <asm/uaccess.h>
+ 
+ 
+@@ -55,6 +57,26 @@ static DEFINE_MUTEX(rng_mutex);
+ static int data_avail;
+ static u8 *rng_buffer;
+ 
++/*
++ * Feeding the input pool from the current hwrng (backport of the 3.17
++ * khwrngd filler thread, be4000bc4644 "hwrng: create filler thread", and
++ * 0f734e6e768 "hwrng: add per-device entropy derating"). current_quality is
++ * the entropy credited per 1024 bits read; 0 disables the thread.
++ */
++static struct task_struct *hwrng_fill;
++static u8 *rng_fillbuf;
++static unsigned short current_quality;
++static unsigned short default_quality; /* = 0; default to "off" */
++
++module_param(current_quality, ushort, 0644);
++MODULE_PARM_DESC(current_quality,
++		 "current hwrng entropy estimation per mill");
++module_param(default_quality, ushort, 0644);
++MODULE_PARM_DESC(default_quality,
++		 "default entropy content of hwrng per mill");
++
++static void start_khwrngd(void);
++
+ static size_t rng_buffer_size(void)
+ {
+ 	return SMP_CACHE_BYTES < 32 ? 32 : SMP_CACHE_BYTES;
+@@ -62,9 +84,18 @@ static size_t rng_buffer_size(void)
+ 
+ static inline int hwrng_init(struct hwrng *rng)
+ {
+-	if (!rng->init)
+-		return 0;
+-	return rng->init(rng);
++	if (rng->init) {
++		int ret = rng->init(rng);
++
++		if (ret)
++			return ret;
++	}
++	current_quality = rng->quality ? : default_quality;
++	current_quality &= 1023;
++	/* never stopped here: called with rng_mutex held, which the filler takes */
++	if (current_quality > 0 && !hwrng_fill)
++		start_khwrngd();
++	return 0;
+ }
+ 
+ static inline void hwrng_cleanup(struct hwrng *rng)
+@@ -300,6 +331,45 @@ err_misc_dereg:
+ 	goto out;
+ }
+ 
++static int hwrng_fillfn(void *unused)
++{
++	long rc;
++
++	while (!kthread_should_stop()) {
++		unsigned short quality;
++
++		if (mutex_lock_interruptible(&rng_mutex))
++			continue;
++		if (!current_rng) {
++			mutex_unlock(&rng_mutex);
++			break;
++		}
++		rc = rng_get_data(current_rng, rng_fillbuf,
++				  rng_buffer_size(), 1);
++		quality = current_quality;
++		mutex_unlock(&rng_mutex);
++		if (rc <= 0 || !quality) {
++			if (rc <= 0)
++				pr_warn("hwrng: no data available\n");
++			msleep_interruptible(10000);
++			continue;
++		}
++		add_hwgenerator_randomness((void *)rng_fillbuf, rc,
++					   rc * quality * 8 >> 10);
++	}
++	hwrng_fill = NULL;
++	return 0;
++}
++
++static void start_khwrngd(void)
++{
++	hwrng_fill = kthread_run(hwrng_fillfn, NULL, "hwrng");
++	if (IS_ERR(hwrng_fill)) {
++		pr_err("hwrng_fill thread creation failed");
++		hwrng_fill = NULL;
++	}
++}
++
+ int hwrng_register(struct hwrng *rng)
+ {
+ 	int must_register_misc;
+@@ -319,6 +389,11 @@ int hwrng_register(struct hwrng *rng)
+ 		if (!rng_buffer)
+ 			goto out_unlock;
+ 	}
++	if (!rng_fillbuf) {
++		rng_fillbuf = kmalloc(rng_buffer_size(), GFP_KERNEL);
++		if (!rng_fillbuf)
++			goto out_unlock;
++	}
+ 
+ 	/* Must not register two RNGs with the same name. */
+ 	err = -EEXIST;
+diff --git a/drivers/char/hw_random/msm_rng.c b/drivers/char/hw_random/msm_rng.c
+index b13de3a4ef8..4a8757948a1 100644
+--- a/drivers/char/hw_random/msm_rng.c
++++ b/drivers/char/hw_random/msm_rng.c
+@@ -325,6 +325,13 @@ static int msm_rng_read(struct hwrng *rng, void *data, size_t max, bool wait)
+ static struct hwrng msm_rng = {
+ 	.name = DRIVER_NAME,
+ 	.read = msm_rng_read,
++	/*
++	 * Credit half of the output as entropy: the PRNG is seeded from on-chip
++	 * ring oscillators, but its internals are undocumented. Without any
++	 * credit the 3.4 pool takes minutes to reach the 256 bits that
++	 * Android 15's BoringSSL waits for at boot.
++	 */
++	.quality = 512,
+ };
+ 
+ static int __devinit msm_rng_enable_hw(struct msm_rng_device *msm_rng_dev)
+diff --git a/drivers/char/random.c b/drivers/char/random.c
+index f12f342fbc9..314605253b9 100644
+--- a/drivers/char/random.c
++++ b/drivers/char/random.c
+@@ -246,6 +246,7 @@
+ #include <linux/poll.h>
+ #include <linux/init.h>
+ #include <linux/fs.h>
++#include <linux/kthread.h>
+ #include <linux/genhd.h>
+ #include <linux/interrupt.h>
+ #include <linux/mm.h>
+@@ -663,6 +664,28 @@ void add_device_randomness(const void *buf, unsigned int size)
+ }
+ EXPORT_SYMBOL(add_device_randomness);
+ 
++/*
++ * Backport of add_hwgenerator_randomness() (3.17, c84dbf61a7b3 "random: add
++ * add_hwgenerator_randomness() for feeding entropy from devices"), used by the
++ * hwrng filler thread. Android 15's BoringSSL polls RNDGETENTCNT until the
++ * input pool holds 256 bits before using /dev/urandom (3.4 has no getrandom),
++ * which took minutes on an idle phone and stalled keystore2/KeyMint at boot.
++ * 3.4 only wakes random_write_wait below random_write_wakeup_thresh (128
++ * bits), so refill up to three quarters of the pool each time.
++ */
++void add_hwgenerator_randomness(const char *buffer, size_t count,
++				size_t entropy)
++{
++	struct entropy_store *poolp = &input_pool;
++
++	wait_event_interruptible(random_write_wait, kthread_should_stop() ||
++			ACCESS_ONCE(poolp->entropy_count) <
++				poolp->poolinfo->POOLBITS / 4 * 3);
++	mix_pool_bytes(poolp, buffer, count, NULL);
++	credit_entropy_bits(poolp, entropy);
++}
++EXPORT_SYMBOL_GPL(add_hwgenerator_randomness);
++
+ static struct timer_rand_state input_timer_state;
+ 
+ /*
+diff --git a/include/linux/hw_random.h b/include/linux/hw_random.h
+index b4b0eef5fdd..00b249fc477 100644
+--- a/include/linux/hw_random.h
++++ b/include/linux/hw_random.h
+@@ -38,6 +38,8 @@ struct hwrng {
+ 	int (*data_read)(struct hwrng *rng, u32 *data);
+ 	int (*read)(struct hwrng *rng, void *data, size_t max, bool wait);
+ 	unsigned long priv;
++	/* entropy content of the output, in bits per 1024 bits (0: use default_quality) */
++	unsigned short quality;
+ 
+ 	/* internal. */
+ 	struct list_head list;
+diff --git a/include/linux/random.h b/include/linux/random.h
+index f604f194bbf..c277fe1a678 100644
+--- a/include/linux/random.h
++++ b/include/linux/random.h
+@@ -58,6 +58,8 @@ struct rnd_state {
+ #ifdef __KERNEL__
+ 
+ extern void add_device_randomness(const void *, unsigned int);
++extern void add_hwgenerator_randomness(const char *buffer, size_t count,
++				       size_t entropy);
+ extern void add_input_randomness(unsigned int type, unsigned int code,
+ 				 unsigned int value);
+ extern void add_interrupt_randomness(int irq, int irq_flags);

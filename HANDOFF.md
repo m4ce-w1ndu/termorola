@@ -1,4 +1,38 @@
-# Handoff: LineageOS 22.2 bring-up (state on 2026-12-05)
+# Handoff: LineageOS 22.2 bring-up (state on 2026-12-06)
+
+## Start here (2026-12-06 23:10): 22.2 boots to the setup wizard
+
+`sys.boot_completed=1` 55 s after reboot, adb (root) up after 24 s, setup wizard on screen.
+Flashed: `boot` = kernel `f80d047aa7f` content (branch head `e20de55d411`), `system` from tonight's build.
+Debug loop now: plain `adb` (logcat live). Everything a session runs is streamed to `out/activity.log`.
+
+Fixed tonight (each found from logs on the phone):
+- kernel `6b64c929ff9` f_fs AIO: Android 11+ adbd only uses io_submit; adb was `offline`.
+- `frameworks/native` RenderEngine: Adreno 330 lacks `GL_OES_EGL_image_external_essl3`, SurfaceFlinger
+  aborted on every layer (black screen). Skia's ESSL 1.00 fallback, enabled by
+  `ro.surface_flinger.prefer_external_images_over_es3=true` (msm8974-common systemprop.mk).
+- kernel `673b00aa6ba` SELinux genfs labels on bpffs (upstream 4ca54d3d): system_server's ClatCoordinator
+  aborted on `fs_bpf` instead of `fs_bpf_net_shared`.
+- `hardware/interfaces` audio service: don't shrink the running vndbinder threadpool (old devices only);
+  its abort took audioserver and then system_server (ExternalCaptureStateTracker) down.
+- kernel `ec0aa744e1e` vmpressure used `CONFIG_MEMCG` (3.4: `CONFIG_CGROUP_MEM_RES_CTLR`): lmkd's
+  memory.pressure_level registration panicked the kernel.
+- kernel `f80d047aa7f` `CONFIG_IKCONFIG_PROC`: system_server aborts without `/proc/config.gz`.
+- `termorola_rngd` (msm8974-common/termorola): BoringSSL (no getrandom on 3.4) waited ~320 s for 256 bits of
+  pool entropy inside KeyMint at earlyBootEnded. The daemon credits /dev/hw_random. A kernel-side hwrng
+  filler (`c85173df755`) hung the kernel before userspace and is reverted (`e20de55d411`); cause unknown.
+- configstore@1.1-service overridden away (msm8974-common/termorola/Android.mk).
+
+Next:
+1. Sony logo: the bootloader passes no `mdss_mdp.panel=` arg, so continuous splash is off and the kernel
+   re-inits the panel 1.5 s in (logo gone, black until the boot animation, now ~20 s).
+2. Remaining crash loops: `mm-qcamera-daemon` (missing `SensorManager` symbol), `netmgrd`
+   (`libcnefeatureconfig.so`, CNE was removed), `vendor.ril-daemon`; then telephony/wifi/camera checks.
+3. Kernel test suites (`tests/kernel/*`) on tonight's kernel need the 18.1 system (not run yet).
+4. Later: rename leftover "bonsai" (kernel build user/host, branch, distrobox) to termorola;
+   compare `TARGET_CPU_VARIANT := krait` against `generic`; microG, RAM baseline, slimming.
+
+## Previous state (2026-12-05)
 
 ## Start here (end of session, 2026-12-05 16:15)
 

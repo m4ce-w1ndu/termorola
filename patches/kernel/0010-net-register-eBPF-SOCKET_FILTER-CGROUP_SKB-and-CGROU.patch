@@ -1,4 +1,4 @@
-From fc1895f82406f9d309b375bc284bd5f0488b047e Mon Sep 17 00:00:00 2001
+From 15dd4c048c080fef177bae2ed25cd8cf6e7ab96d Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:43:01 +0100
 Subject: [PATCH] net: register eBPF SOCKET_FILTER, CGROUP_SKB and CGROUP_SOCK

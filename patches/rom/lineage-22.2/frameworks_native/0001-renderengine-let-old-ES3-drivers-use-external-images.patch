@@ -1,0 +1,55 @@
+From e2d7b760da0001624b2fce2c59e8a3524dcc915f Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 23:08:02 +0100
+Subject: [PATCH] renderengine: let old ES3 drivers use external images (ESSL
+ 1.00)
+
+Adreno 330's 2016 driver (msm8974) is ES 3.0 but only advertises
+GL_OES_EGL_image_external, not the _essl3 variant, so Ganesh disables
+external (OES) textures and SurfaceFlinger aborts on the first buffer
+layer: "Unable to generate SkImage ... texType: 3". The driver returns
+an ES 3.0 context even when ES 2 is requested.
+
+Skia's fallback for this (GrContextOptions::fPreferExternalImagesOverES3,
+skbug.com/7713) limits shaders to ESSL 1.00, but only runs with driver
+workarounds enabled, which RenderEngine turns off. Devices opt in to
+both with ro.surface_flinger.prefer_external_images_over_es3=true.
+
+Tested on amami: no more SurfaceFlinger aborts, boot animation shows,
+boot reaches the setup wizard.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+Change-Id: Id67c9abe127c3d95368842e9fa7c8c780f559286
+---
+ libs/renderengine/skia/compat/GaneshGpuContext.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/libs/renderengine/skia/compat/GaneshGpuContext.cpp b/libs/renderengine/skia/compat/GaneshGpuContext.cpp
+index 931f843..e96e9d1 100644
+--- a/libs/renderengine/skia/compat/GaneshGpuContext.cpp
++++ b/libs/renderengine/skia/compat/GaneshGpuContext.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include "GaneshGpuContext.h"
+ 
++#include <android-base/properties.h>
++
+ #include <include/core/SkImageInfo.h>
+ #include <include/core/SkSurface.h>
+ #include <include/core/SkTraceMemoryDump.h>
+@@ -44,6 +46,14 @@ static GrContextOptions ganeshOptions(GrContextOptions::PersistentCache& skSLCac
+     options.fDisableDistanceFieldPaths = true;
+     options.fReducedShaderVariations = true;
+     options.fPersistentCache = &skSLCacheMonitor;
++    // Termorola: old ES3 drivers (Adreno 3xx on msm8974) advertise GL_OES_EGL_image_external
++    // but not its _essl3 variant, so Ganesh disables external (OES) textures and every buffer
++    // layer aborts in "Unable to generate SkImage". Skia's fallback for this (skbug.com/7713)
++    // limits shaders to ESSL 1.00, and only runs with driver workarounds enabled.
++    if (base::GetBoolProperty("ro.surface_flinger.prefer_external_images_over_es3", false)) {
++        options.fPreferExternalImagesOverES3 = true;
++        options.fDisableDriverCorrectnessWorkarounds = false;
++    }
+     return options;
+ }
+ } // namespace

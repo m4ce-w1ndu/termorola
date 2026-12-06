@@ -1,4 +1,4 @@
-From 8b10b1933123ff4bf40eeb05ca12c68104dc64f6 Mon Sep 17 00:00:00 2001
+From 498c99b7246b5fd9f23b1fad7ed72191474167de Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 15:32:53 +0100
 Subject: [PATCH] rhine-common: recovery fstab: ext4 /cache first

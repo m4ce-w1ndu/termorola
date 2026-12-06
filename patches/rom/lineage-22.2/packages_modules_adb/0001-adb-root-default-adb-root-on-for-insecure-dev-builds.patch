@@ -1,4 +1,4 @@
-From 610497877cba935b1e10b1f5dbcd5280798ccbaf Mon Sep 17 00:00:00 2001
+From 602b0d7cdbbd4655cceeca441f20e743b3eb755a Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:47:30 +0100
 Subject: [PATCH] adb: root: default adb root on for insecure dev builds

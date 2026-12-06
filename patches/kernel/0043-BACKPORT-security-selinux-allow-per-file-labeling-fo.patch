@@ -1,0 +1,38 @@
+From 673b00aa6baca0e6846d0a0219c05f1bd9731893 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 22:06:55 +0100
+Subject: [PATCH] BACKPORT: security: selinux: allow per-file labeling for
+ bpffs
+
+Android labels bpffs subtrees by path (genfscon bpf /net_shared
+u:object_r:fs_bpf_net_shared:s0, /net_private, /loader, ...), and
+Android 15's system_server checks those labels: ClatCoordinator's
+JNI_OnLoad aborts when /sys/fs/bpf/net_shared/{prog,map}_clatd_* are
+fs_bpf instead of fs_bpf_net_shared, so system_server crash-loops right
+after the package manager is ready.
+
+Upstream 4ca54d3d3022 ("security: selinux: allow per-file labeling for
+bpffs", 4.20) adds "bpf" to the SE_SBGENFS list. This tree already has
+the SE_SBGENFS path labeling (debugfs, sysfs, pstore), so the backport
+is that one line; tracefs/cgroup from the upstream context are left out.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ security/selinux/hooks.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
+index 997239b2160..8f1e5980993 100644
+--- a/security/selinux/hooks.c
++++ b/security/selinux/hooks.c
+@@ -698,7 +698,8 @@ static int selinux_set_mnt_opts(struct super_block *sb,
+ 
+ 	if (!strcmp(sb->s_type->name, "debugfs") ||
+ 	    !strcmp(sb->s_type->name, "sysfs") ||
+-	    !strcmp(sb->s_type->name, "pstore"))
++	    !strcmp(sb->s_type->name, "pstore") ||
++	    !strcmp(sb->s_type->name, "bpf"))
+ 		sbsec->flags |= SE_SBGENFS;
+ 
+ 	/* Determine the labeling behavior to use for this filesystem type. */

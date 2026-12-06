@@ -1,4 +1,4 @@
-From c0c45cb148602198f4527782894852a109d1b314 Mon Sep 17 00:00:00 2001
+From 62f04ebc8d35de6a4f9ab3438f6986a8813a9966 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:33:49 +0100
 Subject: [PATCH] rhine-common: build libshim_cald/libshim_camera on Android 15

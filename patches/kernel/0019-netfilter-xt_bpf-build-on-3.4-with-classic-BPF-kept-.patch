@@ -1,4 +1,4 @@
-From 448def2c4fcfe3bd575592c002983bf940b469ba Mon Sep 17 00:00:00 2001
+From fc6628f62306d1aa120be7ae3c1600ae43ca49c5 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:00:09 +0100
 Subject: [PATCH] netfilter: xt_bpf: build on 3.4 with classic BPF kept

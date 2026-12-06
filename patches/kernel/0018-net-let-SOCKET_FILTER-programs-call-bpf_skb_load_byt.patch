@@ -1,4 +1,4 @@
-From 600ee70b26b2df342180bbe96f4ad5a44aab95fc Mon Sep 17 00:00:00 2001
+From 8bb224344070d13a8c57ccc87ff6f18f08aeb092 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 23:00:09 +0100
 Subject: [PATCH] net: let SOCKET_FILTER programs call bpf_skb_load_bytes

@@ -1,4 +1,4 @@
-From 32a5c1fb3a662cd3a1ea0524bfbb19f9e15857c4 Mon Sep 17 00:00:00 2001
+From 09901f62f246b90e6356280884831746a89cfbee Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 02:33:12 +0100
 Subject: [PATCH] msm8974-common: rename the RIL audioclient shim to

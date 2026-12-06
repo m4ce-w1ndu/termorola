@@ -1,0 +1,192 @@
+From 030e1d4b504482c9445223d8fb385bdcee737f01 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 23:08:02 +0100
+Subject: [PATCH] msm8974-common: drop configstore, feed the entropy pool at
+ boot
+
+- termorola-no-configstore overrides android.hardware.configstore@1.1-service
+  away: base_vendor.mk installs it for shipping API <= 29, but Android
+  15's framework matrices don't list it, so it aborted in a loop
+  ("Could not register ISurfaceFlingerConfigs").
+- termorola_rngd credits /dev/hw_random output to the kernel pool
+  (RNDADDENTROPY) from 'on init' and tops it up below 2048 bits. BoringSSL
+  has no getrandom() on 3.4 and waits for 256 bits before using
+  /dev/urandom; nothing else credits the pool early, so the software
+  KeyMint stalled keystore2's earlyBootEnded (and apexd, zygote,
+  SurfaceFlinger) for ~320 s every boot. A kernel-side hwrng filler hung
+  the kernel before userspace and was reverted.
+
+Tested on amami: adb up 24 s after reboot (was ~5 min), boot_completed
+at 55 s, setup wizard on screen.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ msm8974.mk                   |  5 +++
+ termorola/Android.bp         |  7 ++++
+ termorola/Android.mk         | 15 +++++++
+ termorola/no-configstore.txt |  1 +
+ termorola/termorola_rngd.c   | 76 ++++++++++++++++++++++++++++++++++++
+ termorola/termorola_rngd.rc  | 10 +++++
+ 6 files changed, 114 insertions(+)
+ create mode 100644 termorola/Android.bp
+ create mode 100644 termorola/Android.mk
+ create mode 100644 termorola/no-configstore.txt
+ create mode 100644 termorola/termorola_rngd.c
+ create mode 100644 termorola/termorola_rngd.rc
+
+diff --git a/msm8974.mk b/msm8974.mk
+index 543246f..2f8f018 100644
+--- a/msm8974.mk
++++ b/msm8974.mk
+@@ -34,6 +34,11 @@ PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/configs/public.libraries.txt:$(TARGET_COPY_OUT_VENDOR)/etc/public.libraries.txt
+ 
+ 
++# No configstore HAL (Android 15 framework matrices don't list it)
++PRODUCT_PACKAGES += \
++    termorola-no-configstore \
++    termorola_rngd
++
+ # Audio
+ PRODUCT_PACKAGES += \
+     audio.primary.msm8974 \
+diff --git a/termorola/Android.bp b/termorola/Android.bp
+new file mode 100644
+index 0000000..d6ce9de
+--- /dev/null
++++ b/termorola/Android.bp
+@@ -0,0 +1,7 @@
++cc_binary {
++    name: "termorola_rngd",
++    vendor: true,
++    srcs: ["termorola_rngd.c"],
++    init_rc: ["termorola_rngd.rc"],
++    cflags: ["-Wall", "-Werror"],
++}
+diff --git a/termorola/Android.mk b/termorola/Android.mk
+new file mode 100644
+index 0000000..1443ffe
+--- /dev/null
++++ b/termorola/Android.mk
+@@ -0,0 +1,15 @@
++LOCAL_PATH := $(call my-dir)
++
++# Keep android.hardware.configstore@1.1-service off the device. base_vendor.mk adds it for
++# PRODUCT_SHIPPING_API_LEVEL <= 29 (ours is 18), but Android 15's framework matrices (FCM 5+)
++# don't list configstore, so the HAL is out of our manifest and the service aborts in a loop
++# ("Could not register ISurfaceFlingerConfigs"). Make only drops a module through another
++# module's LOCAL_OVERRIDES_MODULES, and only EXECUTABLES/SHARED_LIBRARIES/ETC may override,
++# hence this marker file.
++include $(CLEAR_VARS)
++LOCAL_MODULE := termorola-no-configstore
++LOCAL_MODULE_CLASS := ETC
++LOCAL_SRC_FILES := no-configstore.txt
++LOCAL_VENDOR_MODULE := true
++LOCAL_OVERRIDES_MODULES := android.hardware.configstore@1.1-service
++include $(BUILD_PREBUILT)
+diff --git a/termorola/no-configstore.txt b/termorola/no-configstore.txt
+new file mode 100644
+index 0000000..3554f5b
+--- /dev/null
++++ b/termorola/no-configstore.txt
+@@ -0,0 +1 @@
++android.hardware.configstore@1.1-service is overridden away (see Android.mk).
+diff --git a/termorola/termorola_rngd.c b/termorola/termorola_rngd.c
+new file mode 100644
+index 0000000..37f8cd2
+--- /dev/null
++++ b/termorola/termorola_rngd.c
+@@ -0,0 +1,76 @@
++/*
++ * termorola_rngd: keep the 3.4 kernel's entropy pool filled from the Qualcomm hardware RNG.
++ *
++ * Android 15's BoringSSL has no getrandom() on 3.4 and, before using /dev/urandom, polls
++ * RNDGETENTCNT until the input pool holds 256 bits. Nothing credits the pool early on an idle
++ * phone, so the software KeyMint blocked keystore2's earlyBootEnded (and with it apexd, zygote
++ * and SurfaceFlinger) for about 320 s on every boot. Newer kernels feed the pool from hwrng
++ * themselves (3.17+); this does it from user space, like rngd: credit hardware output with
++ * RNDADDENTROPY, then sleep in poll() until the pool drops below write_wakeup_threshold.
++ */
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/random.h>
++#include <poll.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++
++#define CHUNK 256          /* bytes per refill */
++#define CREDIT_PER_BYTE 4  /* bits credited per byte read: half, as the PRNG is undocumented */
++#define WAKEUP_BITS "2048" /* refill whenever the input pool drops below this */
++
++static void kmsg(const char *msg) {
++    int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
++    if (fd >= 0) {
++        dprintf(fd, "<6>termorola_rngd: %s\n", msg);
++        close(fd);
++    }
++}
++
++int main(void) {
++    /* struct rand_pool_info ends in a flexible array: header + CHUNK bytes in one buffer */
++    union {
++        struct rand_pool_info info;
++        unsigned char raw[sizeof(struct rand_pool_info) + CHUNK];
++    } req;
++    unsigned char *buf = (unsigned char *)req.info.buf;
++    int hw = open("/dev/hw_random", O_RDONLY | O_CLOEXEC);
++    int rnd = open("/dev/random", O_RDWR | O_CLOEXEC);
++    if (hw < 0 || rnd < 0) {
++        kmsg("cannot open /dev/hw_random or /dev/random");
++        return 1;
++    }
++    int t = open("/proc/sys/kernel/random/write_wakeup_threshold", O_WRONLY | O_CLOEXEC);
++    if (t >= 0) {
++        write(t, WAKEUP_BITS, strlen(WAKEUP_BITS));
++        close(t);
++    }
++    int logged = 0;
++    for (;;) {
++        ssize_t n = read(hw, buf, CHUNK);
++        if (n <= 0) {
++            if (n < 0 && errno == EINTR) continue;
++            kmsg("read from /dev/hw_random failed, retrying in 10 s");
++            sleep(10);
++            continue;
++        }
++        req.info.entropy_count = (int)n * CREDIT_PER_BYTE;
++        req.info.buf_size = (int)n;
++        if (ioctl(rnd, RNDADDENTROPY, &req) < 0) {
++            kmsg("RNDADDENTROPY failed");
++            sleep(10);
++            continue;
++        }
++        if (!logged) {
++            kmsg("crediting entropy from /dev/hw_random");
++            logged = 1;
++        }
++        /* POLLOUT: the input pool is below write_wakeup_threshold, refill right away */
++        struct pollfd p = {.fd = rnd, .events = POLLOUT};
++        int ent = 0;
++        if (ioctl(rnd, RNDGETENTCNT, &ent) == 0 && ent < 3072) continue;
++        while (poll(&p, 1, -1) < 0 && errno == EINTR) {}
++    }
++}
+diff --git a/termorola/termorola_rngd.rc b/termorola/termorola_rngd.rc
+new file mode 100644
+index 0000000..5b01ba8
+--- /dev/null
++++ b/termorola/termorola_rngd.rc
+@@ -0,0 +1,10 @@
++# Started as soon as ueventd has created /dev/hw_random, long before keystore2/KeyMint need
++# BoringSSL's 256 bits (see termorola_rngd.c).
++service termorola_rngd /vendor/bin/termorola_rngd
++    class core
++    user root
++    group root
++    disabled
++
++on init
++    start termorola_rngd

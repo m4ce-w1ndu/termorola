@@ -1,0 +1,45 @@
+From ec0aa744e1e47465eacc22787f15eee40ac0bbe3 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 22:24:03 +0100
+Subject: [PATCH] mm: vmpressure: use the 3.4 name of the memory cgroup option
+
+vmpressure.c came to this tree from a later kernel and tests
+CONFIG_MEMCG, which 3.4 calls CONFIG_CGROUP_MEM_RES_CTLR (renamed in
+3.6). So the memcg variant of cg_to_vmpressure() was never built: the
+!MEMCG stub returns NULL, and the first memory.pressure_level
+registration hits BUG_ON(!vmpr) in vmpressure_register_event() and
+panics. Per-memcg pressure accounting in vmpressure() was compiled out
+for the same reason.
+
+18.1's lmkd used the in-kernel lowmemorykiller and never registered;
+Android 15's lmkd does (cgroup.event_control on /dev/memcg), which
+panicked the phone right after boot_progress_enable_screen.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ mm/vmpressure.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/mm/vmpressure.c b/mm/vmpressure.c
+index e589f7a08c8..976cdafe24b 100644
+--- a/mm/vmpressure.c
++++ b/mm/vmpressure.c
+@@ -95,7 +95,7 @@ static struct vmpressure *work_to_vmpressure(struct work_struct *work)
+ 	return container_of(work, struct vmpressure, work);
+ }
+ 
+-#ifdef CONFIG_MEMCG
++#ifdef CONFIG_CGROUP_MEM_RES_CTLR
+ static struct vmpressure *cg_to_vmpressure(struct cgroup *cg)
+ {
+ 	return css_to_vmpressure(cgroup_subsys_state(cg, mem_cgroup_subsys_id));
+@@ -325,7 +325,7 @@ void vmpressure(gfp_t gfp, struct mem_cgroup *memcg,
+ 	if (!memcg)
+ 		vmpressure_global(gfp, scanned, reclaimed);
+ 
+-	if (IS_ENABLED(CONFIG_MEMCG))
++	if (IS_ENABLED(CONFIG_CGROUP_MEM_RES_CTLR))
+ 		vmpressure_memcg(gfp, memcg, scanned, reclaimed);
+ }
+ 

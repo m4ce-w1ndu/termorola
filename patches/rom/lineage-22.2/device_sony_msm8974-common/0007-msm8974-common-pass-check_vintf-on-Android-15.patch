@@ -1,4 +1,4 @@
-From c6ebbf756c7971181756ee33a896d7bbc33e7e65 Mon Sep 17 00:00:00 2001
+From c802e02fc6df2a47182af15c96c71086c58bdd42 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 10:33:49 +0100
 Subject: [PATCH] msm8974-common: pass check_vintf on Android 15

@@ -1,4 +1,4 @@
-From 6c50d97c660ae9cfad6962bb05240423f54db3e9 Mon Sep 17 00:00:00 2001
+From d6cef645b97b7ede4c18c9b6b1f07d2280956ef1 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:43:01 +0100
 Subject: [PATCH] ARM: configs: amami: enable CGROUP_BPF

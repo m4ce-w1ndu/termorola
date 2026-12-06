@@ -1,4 +1,4 @@
-From a2941dc13cf226b6691f6a58085caa619cdbaa7c Mon Sep 17 00:00:00 2001
+From b1e1d71a1273ee3c159978348882971dbf845d92 Mon Sep 17 00:00:00 2001
 From: Jeff Layton <jlayton@redhat.com>
 Date: Tue, 22 Apr 2014 08:24:32 -0400
 Subject: [PATCH] locks: rename FL_FILE_PVT and IS_FILE_PVT to use "*_OFDLCK"

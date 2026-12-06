@@ -1,4 +1,4 @@
-From 5a63814bceba072996df8218ff61166de28a5302 Mon Sep 17 00:00:00 2001
+From debc7fe0f5afe5a142aca0390bcb274564dae186 Mon Sep 17 00:00:00 2001
 From: Jeff Layton <jlayton@redhat.com>
 Date: Mon, 3 Feb 2014 12:13:08 -0500
 Subject: [PATCH] locks: rename locks_remove_flock to locks_remove_file

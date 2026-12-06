@@ -1,4 +1,4 @@
-From 7f7ff7e7083067e10c3b4682253d146907279aea Mon Sep 17 00:00:00 2001
+From fa8d169bc7a655926995bb40555c0f7c1b9787fa Mon Sep 17 00:00:00 2001
 From: Jeff Layton <jeff.layton@primarydata.com>
 Date: Thu, 7 Jan 2016 16:38:10 -0500
 Subject: [PATCH] locks: fix unlock when fcntl_setlk races with a close
