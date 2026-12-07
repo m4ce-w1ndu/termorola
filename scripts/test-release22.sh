@@ -54,7 +54,7 @@ n=0; until in_fastboot; do sleep 5; n=$((n+5)); [ $((n % 300)) -eq 0 ] && echo "
 
 step "flash boot, system, recovery; erase userdata and cache"
 "${FB[@]}" flash boot "$REL/$N-boot.img" || fail "flash boot"
-"${FB[@]}" flash system "$REL/test-images/system.img" || fail "flash system"
+"${FB[@]}" -S 256M flash system "$REL/test-images/system.img" || fail "flash system"
 "${FB[@]}" flash FOTAKernel "$REL/$N-recovery.img" || fail "flash recovery"
 "${FB[@]}" erase userdata || fail "erase userdata"
 "${FB[@]}" erase cache || fail "erase cache"
