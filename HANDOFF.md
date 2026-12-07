@@ -1,3 +1,96 @@
+# Handoff: back to the desktop (state on 2026-12-08)
+
+## Start here
+
+**Release 22.2-20261208** is built and signed on the laptop (`out/release/20261208/`, not in git) and
+uploaded to GitHub (see "Releases" below). Its system is identical to what's on the test phone right
+now (build 9 + the recovery fix). Everything is committed, exported to `patches/` and pushed.
+
+The phone (D5503, serial `CB5A25KP7B`) runs the installed release: adb off, as a release should be.
+
+## Moving builds to the desktop
+
+Do these once, in order. All paths are relative to the repo root; host commands run on the desktop
+itself, build commands inside the `bonsai-build` distrobox.
+
+1. **Update the repo:** `git pull`.
+2. **Don't run `scripts/export-patches.sh` yet.** The desktop's `src/` branches are older than
+   `patches/`; exporting them now would overwrite the newer patches with old ones.
+3. **Release keys** (needed to sign; never in git). Copy them from the laptop, then check the cert:
+   ```sh
+   rsync -a laptop:.android-certs/termorola/ ~/.android-certs/termorola/ && chmod 700 ~/.android-certs/termorola
+   sha256sum ~/.android-certs/termorola/releasekey.x509.pem
+   # must be a5da52aefce3f892474629ca81fdc656986b67851a1d4e5e7ec2292bc1fa24be
+   ```
+   A different key means installed phones can't take the update without a wipe. Keep a backup of
+   this directory somewhere safe that isn't either computer.
+4. **GitHub CLI:** `gh auth login` (needs push access to `m4ce-w1ndu/termorola`).
+5. **Sync and recreate the branches from `patches/`** (inside the distrobox):
+   ```sh
+   scripts/sync.sh lineage-22.2
+   scripts/apply-patches.sh kernel lineage-22.2
+   ```
+   `apply-patches.sh` rebuilds the `termorola` branch of every project in
+   `patches/rom/lineage-22.2/projects.txt` (now including `bootable/recovery` and `build/make`) and the
+   kernel's `bonsai` branch. It discards the desktop's old branches; everything they had is in
+   `patches/` already. If a series doesn't apply because the sync moved LineageOS, fix it like a
+   monthly rebase conflict (docs/RELEASING.md).
+6. **Kernel** (inside the distrobox): `scripts/kernel.sh defconfig && scripts/kernel.sh build`, then
+   `scripts/kernel.sh prebuilt`.
+7. **Build a release:** `scripts/monthly.sh build` on the host. It picks `-j` from RAM (one job per
+   2.5 GB, at most one per CPU: `-j12` on the 31 GB desktop). `TERMOROLA_JOBS=n` overrides.
+   Output: `out/release/<YYYYMMDD>/`. Two builds on the same day share a folder: rename the old one
+   first if you want to keep it.
+8. From then on, the monthly routine in `docs/RELEASING.md` applies as written.
+
+A dev build for debugging (adb on, insecure) is still `scripts/build22.sh` without `TERMOROLA_RELEASE`;
+`release22.sh` refuses to sign it.
+
+## Testing a release on the phone
+
+- **The real user path** (recommended before publishing): follow `docs/INSTALL.md` steps 3 to 6
+  (flash recovery to FOTAKernel, factory reset, `adb sideload`). It exercises the recovery's format
+  and install, which is what broke on 2026-12-07.
+- **`scripts/test-release22.sh`** flashes boot/system/recovery with fastboot, wipes data and cache,
+  then RAM-boots the release with AOSP's debug ramdisk (adb on) to run checks. **Not yet proven:**
+  every RAM boot of that debug copy on 2026-12-07 failed for other reasons (f2fs cache, recovery
+  format, charger mode), so its checks have never completed. Treat a failure there as a possible
+  bug in the script, and fall back to the real user path.
+- **Reading logs from a phone that won't boot** (release builds have adb off): RAM-boot the release
+  recovery with `ro.adb.secure=0` in its `prop.default` (unpack with `scripts/bootimg.py`, repack the
+  ramdisk as LZMA, `fastboot boot`). In it, `adb shell cat /proc/last_kmsg` has the kernel log of the
+  previous boot, `/tmp/recovery.log` the recovery's. Power the phone off with the cable unplugged
+  before entering fastboot, or `last_kmsg` holds a charger boot instead of the failed one.
+
+## What went wrong on 2026-12-07 (so it doesn't again)
+
+- **f2fs:** Android 15's f2fs features break the 3.4 driver. `/data` was ext4-only since 12-05; the
+  identical f2fs `/cache` line was missed until a wipe exposed it. Now every partition is ext4.
+- **Recovery formatter:** the recovery's `mke2fs` couldn't find its config (installed as
+  `mke2fs.conf.recovery`), formatted with `metadata_csum`/`64bit`, and the 3.4 kernel refused to
+  mount the result (`unsupported optional features (400)`). Fixed in `bootable/recovery`
+  (`MKE2FS_CONFIG`). Android's own format path was always fine.
+- **Charger mode:** after entering fastboot by plugging USB into an off phone, the S1 bootloader
+  passes `androidboot.mode=charger` to the next `fastboot boot`. The test script appends
+  `androidboot.mode=normal`.
+- **Big images:** the bootloader refuses the 1.7 GB system image in one transfer; flash with
+  `fastboot -S 256M`.
+- **Process:** change one thing at a time between on-device boots, and keep the last release that
+  booted (don't reuse a version folder) so there's always something to roll back to.
+
+## Next
+
+1. Integrate the crown logo (`branding/termorola-mark-crown.svg`, see `branding/README.md`) in the
+   setup wizard, boot animation and recovery. Decided 2026-12-08, for the next build.
+2. Make `test-release22.sh`'s debug RAM boot work end to end (or replace it with the user path).
+3. microG: `docs/plans/microg.md` (desktop, not started).
+4. Older follow-ups: netmgrd `fs_bpf_netd_shared`, hardware JPEG, zero-copy camera, rename leftover
+   "bonsai" names to termorola, calls/SMS/data/Bluetooth/GPS testing, RAM baseline.
+
+---
+
+# History
+
 # Handoff: LineageOS 22.2 bring-up (state on 2026-12-06)
 
 ## Start here (2026-12-06 23:10): 22.2 boots to the setup wizard

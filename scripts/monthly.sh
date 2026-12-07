@@ -93,9 +93,15 @@ EOF
   cat > "$rel/NOTES.md" <<EOF
 Termorola 22.2 for the Sony Xperia Z1 Compact (amami), Android security patch **$spl**.
 
-Install (first time, wipes data): flash \`$name-recovery.img\` to FOTAKernel with fastboot 29,
-boot recovery, Factory reset, then *Apply update > Apply from ADB* and \`adb sideload $name.zip\`.
-Already on Termorola: Settings > System > Updater, or sideload the zip without wiping.
+**First install** (erases the phone): follow the
+[installation guide](https://github.com/$REPO/blob/main/docs/INSTALL.md). In short: unlocked
+bootloader, platform-tools 29.0.6, \`fastboot flash FOTAKernel $name-recovery.img\`, then in the
+recovery *Factory reset > Format data/factory reset*, *Apply update > Apply from ADB* and
+\`adb sideload $name.zip\`.
+
+**Already on Termorola:** Settings > System > Updater, or sideload the zip from recovery without wiping.
+
+Only for the Sony Xperia Z1 Compact (D5503, amami).
 
 Checksums: SHA256SUMS. Signed with the Termorola release key.
 EOF

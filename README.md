@@ -61,17 +61,13 @@ kernel, and the Snapdragon 800 is 32-bit only.
 
 ## Installing
 
-Requirements: an **unlocked bootloader** (see Sony's official unlock instructions for the Z1 Compact)
-and a computer with `fastboot`.
+Download the latest release from the [Releases](../../releases) page and follow
+**[docs/INSTALL.md](docs/INSTALL.md)**: unlocking the bootloader, flashing the recovery, installing,
+updating, troubleshooting and going back to stock.
 
-1. Download the latest release from the [Releases](../../releases) page.
-2. Boot the phone into fastboot mode: power it off, then hold **Volume Up** while plugging in the USB
-   cable (the LED turns blue).
-3. Flash recovery and the ROM as described in the release notes. **Important:** this phone's 2013
-   bootloader hangs with recent `fastboot` versions; use platform-tools **29.0.6** (a copy is in
-   [`prebuilt-host/`](prebuilt-host/)).
-
-Your data will be erased. Back up first.
+In short: an **unlocked bootloader**, platform-tools **29.0.6** (this phone's 2013 bootloader hangs
+with recent `fastboot` versions), then flash the recovery to `FOTAKernel`, factory reset, and
+`adb sideload` the zip. Installing erases the phone. Back up first.
 
 ## Building
 
