@@ -7,7 +7,8 @@
 #   2. flash the signed boot, system (out/release/<v>/test-images) and recovery (FOTAKernel),
 #      erase userdata and cache
 #   3. RAM-boot the release boot image with AOSP's debug ramdisk (/force_debuggable +
-#      adb_debug.prop, androidboot.verifiedbootstate=orange): adb on, SELinux policy byte-identical
+#      adb_debug.prop, androidboot.verifiedbootstate=orange; androidboot.mode=normal because the S1
+#      bootloader passes mode=charger after a USB-plug power-on): adb on, SELinux policy byte-identical
 #      to the release (checked), nothing flashed
 #   4. checks: SELinux, release props (adb off), branding, camera photo, SELinux denials;
 #      screenshots go to out/release/<v>/test/
@@ -46,7 +47,7 @@ chmod 644 "$W/rd/force_debuggable" "$W/rd/userdebug_plat_sepolicy.cil" "$W/rd/ad
 (cd "$W/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 2>/dev/null \
   | xz -f -c --format=lzma --lzma1=preset=9e,dict=8MiB > "$W/ramdisk-test")
 python3 "$ROOT/scripts/bootimg.py" pack "$W" "$W/test-boot.img" --ramdisk "$W/ramdisk-test" \
-  --cmdline-append "androidboot.verifiedbootstate=orange" >/dev/null || fail pack
+  --cmdline-append "androidboot.verifiedbootstate=orange androidboot.mode=normal" >/dev/null || fail pack
 
 step "waiting for the phone in fastboot (Power+VolUp until 3 vibrations, then VolUp + plug USB)"
 n=0; until in_fastboot; do sleep 5; n=$((n+5)); [ $((n % 300)) -eq 0 ] && echo "$(date +%T) still waiting ($((n/60)) min)"; done
