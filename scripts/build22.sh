@@ -3,7 +3,8 @@
 # Dev build (default): adb on at boot, no auth, adb root allowed (WITH_ADB_INSECURE).
 # Release build: TERMOROLA_RELEASE=1 scripts/build22.sh target-files-package otatools
 #   (userdebug like official LineageOS, without the insecure adb settings). Log: build22.log
-# Memory: R8 dex jobs take up to 4 GB each; keep -j low on small machines (-j12 at 31 GB was fine).
+# Memory: R8 dex jobs take up to 4 GB each: about one job per 4 GB of RAM (-j3 on the 14 GB
+# laptop, -j12 was fine on the 31 GB desktop). scripts/monthly.sh picks it automatically.
 set -o pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); ROOT=${ROOT#/run/host}
 cd "$ROOT/src/lineage-22.2" || exit 1

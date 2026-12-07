@@ -17,6 +17,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 V=lineage-22.2; S=$ROOT/src/$V; DEVICE=amami
 LOG=$ROOT/out/activity.log; mkdir -p out
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo m4ce-w1ndu/termorola)
+# Parallel jobs: R8 (Java) steps take up to 4 GB each, so ~1 job per 4 GB of RAM, at most one per
+# CPU. 14 GB laptop -> 3; a 32 GB desktop -> 8. Override with TERMOROLA_JOBS.
+JOBS=${TERMOROLA_JOBS:-$(awk -v c="$(nproc)" '/MemTotal/ {j=int($2/1024/1024/4); if (j<2) j=2; if (j>c) j=c; print j}' /proc/meminfo)}
 box() { distrobox enter bonsai-build -- bash -c "cd '$ROOT' && $*"; }
 say() { echo; echo "$(date '+%F %T') ==== monthly: $*"; }
 spl() { grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' "$S/build/release/flag_values/bp1a/RELEASE_PLATFORM_SECURITY_PATCH.textproto" 2>/dev/null || true; }
@@ -57,8 +60,8 @@ do_sync() {
 
 do_build() {
   local ver=$1
-  say "release build $ver"
-  box "TERMOROLA_RELEASE=1 scripts/build22.sh -j3 target-files-package otatools"
+  say "release build $ver (-j$JOBS)"
+  box "TERMOROLA_RELEASE=1 scripts/build22.sh -j$JOBS target-files-package otatools"
   say "sign $ver"; box "scripts/release22.sh $ver"
 }
 
