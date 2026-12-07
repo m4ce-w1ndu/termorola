@@ -21,31 +21,37 @@ FONTS = ["/usr/share/fonts/TTF/DejaVuSerif-Bold.ttf",
          "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"]
 
 
-def from_text(text, font_path, size=120, spacing=14, stroke=0, ypos=0.46, xscale=1.0):
+SS = 4  # supersampling: draw at 4x, then scale down, so stroke and spacing can be fractional px
+
+
+def from_text(text, font_path, size=120, spacing=14, stroke=0.0, ypos=0.46, xscale=1.0, kern=None):
+    """kern: {"NY": 3.0, ...} extra px (at final scale) between those two letters."""
     img = Image.new("RGB", (W, H), "black")
     d = ImageDraw.Draw(img)
     for path in ([font_path] if font_path else FONTS):
         try:
-            font = ImageFont.truetype(path, size)
+            font = ImageFont.truetype(path, size * SS)
             break
         except OSError:
             continue
     else:
         sys.exit("no usable font; pass --font")
-    # wordmark centred horizontally; ypos = vertical centre as a fraction of the height
+    kern = kern or {}
+    sw = int(round(stroke * SS))
+    gaps = [(spacing + kern.get(a + b, 0.0)) * SS for a, b in zip(text, text[1:])] + [0]
     widths = [d.textlength(c, font=font) for c in text]
-    total = sum(widths) + spacing * (len(text) - 1)
+    total = sum(widths) + sum(gaps)
     asc, desc = font.getmetrics()
     # draw on its own layer, then stretch horizontally (Sony's logotype is extended)
-    lw, lh = int(total + 4 * stroke + 8), asc + desc + 2 * stroke + 8
-    layer = Image.new("RGB", (lw, lh), "black")
+    pad = 4 * SS
+    lw, lh = int(total + 4 * sw + 2 * pad), asc + desc + 2 * sw + 2 * pad
+    layer = Image.new("L", (lw, lh), 0)
     ld = ImageDraw.Draw(layer)
-    x = 2 * stroke + 4
-    for c, w in zip(text, widths):
-        ld.text((x, stroke + 4), c, font=font, fill="white", stroke_width=stroke, stroke_fill="white")
-        x += w + spacing
-    if xscale != 1.0:
-        layer = layer.resize((int(lw * xscale), lh), Image.LANCZOS)
+    x = 2 * sw + pad
+    for c, w, g in zip(text, widths, gaps):
+        ld.text((x, sw + pad), c, font=font, fill=255, stroke_width=sw, stroke_fill=255)
+        x += w + g
+    layer = layer.resize((max(1, int(lw * xscale / SS)), max(1, lh // SS)), Image.LANCZOS).convert("RGB")
     img.paste(layer, ((W - layer.width) // 2, int(H * ypos - layer.height / 2)))
     return img
 
@@ -81,13 +87,16 @@ def main():
     ap.add_argument("--text", default="SONY")
     ap.add_argument("--font")
     ap.add_argument("--size", type=int, default=120, help="font size in px")
-    ap.add_argument("--spacing", type=int, default=14, help="extra px between letters")
-    ap.add_argument("--stroke", type=int, default=0, help="outline px, makes strokes heavier")
+    ap.add_argument("--spacing", type=float, default=14, help="extra px between letters")
+    ap.add_argument("--kern", action="append", default=[], metavar="AB=PX",
+                    help="extra px between letters A and B, e.g. NY=3 (repeatable)")
+    ap.add_argument("--stroke", type=float, default=0, help="outline px (fractional ok), heavier strokes")
     ap.add_argument("--xscale", type=float, default=1.0, help="horizontal stretch of the wordmark")
     ap.add_argument("--ypos", type=float, default=0.46, help="vertical centre, fraction of height")
     ap.add_argument("--preview", help="also save the rendered image as PNG")
     a = ap.parse_args()
-    img = from_png(a.png) if a.png else from_text(a.text, a.font, a.size, a.spacing, a.stroke, a.ypos, a.xscale)
+    img = from_png(a.png) if a.png else from_text(a.text, a.font, a.size, a.spacing, a.stroke, a.ypos, a.xscale,
+                                                       {k: float(v) for k, v in (x.split("=") for x in a.kern)})
     if a.preview:
         img.save(a.preview)
     data = rle565(img)
