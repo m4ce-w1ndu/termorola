@@ -1,0 +1,202 @@
+From 25ebfc73dc967ae5a69a416930b8793a2152c4d6 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 09:59:54 +0100
+Subject: [PATCH] msm8974: device SELinux policy for Android 15
+
+- Re-enable device/sony/msm8974-common/sepolicy (commented out in the
+  21.0 trees); one priv_app rule removed (netd_stable_secret_prop is
+  private to system policy now).
+- termorola_rngd: own domain (hw_random read, RNDADDENTROPY with
+  sys_admin, proc_random sysctls, kmsg).
+- Label the QTI power HAL; label gralloc.msm8974, libmemalloc and
+  libsc-a3xx as same-process HALs (apps, SurfaceFlinger and zygote load
+  them) instead of letting every domain execute vendor_file.
+- termorola_a15.te: rules from on-device denials (permissive boot plus
+  camera, torch, audio, video, Wi-Fi, vibration, sensors exercised):
+  property reads, cameraserver-hosted HAL1 camera, radio data, Sony TA
+  and credmgr/suntrold, btnvtool domain, vold read-ahead.
+- Known remaining denials: AOSP misctrl/kcmdlinectrl/storaged probes
+  (private types; MTE and 16k-page flags this phone lacks) and netmgrd
+  iptables reading netd xt_bpf programs (needs a system_ext attribute
+  bridge; mobile data is untested).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ BoardConfigCommon.mk        |  2 +-
+ sepolicy/file_contexts      |  8 ++++
+ sepolicy/priv_app.te        |  2 +-
+ sepolicy/termorola_a15.te   | 91 +++++++++++++++++++++++++++++++++++++
+ sepolicy/termorola_rngd.te  | 12 +++++
+ termorola/termorola_rngd.rc |  2 +-
+ 6 files changed, 114 insertions(+), 3 deletions(-)
+ create mode 100644 sepolicy/termorola_a15.te
+ create mode 100644 sepolicy/termorola_rngd.te
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index fa8921f..34b4792 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -148,7 +148,7 @@ include device/qcom/sepolicy-legacy/sepolicy.mk
+ SELINUX_IGNORE_NEVERALLOWS := true
+ 
+ BOARD_VENDOR_SEPOLICY_DIRS += \
+-#    device/sony/msm8974-common/sepolicy
++    device/sony/msm8974-common/sepolicy
+ 
+ # Shims
+ TARGET_LD_SHIM_LIBS += \
+diff --git a/sepolicy/file_contexts b/sepolicy/file_contexts
+index f4f1ac2..da7579b 100644
+--- a/sepolicy/file_contexts
++++ b/sepolicy/file_contexts
+@@ -134,3 +134,11 @@
+ 
+ # HALs
+ /system/vendor/bin/hw/android\.hardware\.gatekeeper@1\.0-service\.software        u:object_r:hal_gatekeeper_default_exec:s0
++
++# Termorola
++/(vendor|system/vendor)/bin/termorola_rngd                       u:object_r:termorola_rngd_exec:s0
++/(vendor|system/vendor)/bin/hw/android\.hardware\.power-service-qti u:object_r:hal_power_default_exec:s0
++# Same-process HALs loaded by every app/SurfaceFlinger (gralloc and its deps, Adreno shader compiler)
++/(vendor|system/vendor)/lib/hw/gralloc\.msm8974\.so              u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib/libmemalloc\.so                      u:object_r:same_process_hal_file:s0
++/(vendor|system/vendor)/lib/libsc-a3xx\.so                       u:object_r:same_process_hal_file:s0
+diff --git a/sepolicy/priv_app.te b/sepolicy/priv_app.te
+index 5e438a6..a3c0ef2 100644
+--- a/sepolicy/priv_app.te
++++ b/sepolicy/priv_app.te
+@@ -16,6 +16,6 @@ allow priv_app bg_daemon_prop:file read;
+ allow priv_app msm_irqbalance_prop:file read;
+ allow priv_app net_dns_prop:file read;
+ allow priv_app netd_prop:file read;
+-allow priv_app netd_stable_secret_prop:file read;
++# A15 (unknown netd_stable_secret_prop): allow priv_app netd_stable_secret_prop:file read;
+ allow priv_app nfc_nq_prop:file read;
+ allow priv_app sysfs:file { open read };
+diff --git a/sepolicy/termorola_a15.te b/sepolicy/termorola_a15.te
+new file mode 100644
+index 0000000..6cc784f
+--- /dev/null
++++ b/sepolicy/termorola_a15.te
+@@ -0,0 +1,91 @@
++# Termorola: rules the 2014 msm8974/rhine blobs need on Android 15, from on-device denials
++# (permissive boot + camera, torch, audio, video, Wi-Fi, vibration, sensors exercised).
++
++# --- Old blobs read properties that newer policy split into vendor_*/private types ---
++get_prop(audioserver, vendor_default_prop)
++get_prop(cameraserver, vendor_default_prop)
++get_prop(cameraserver, vendor_camera_remapid_prop)
++get_prop(surfaceflinger, vendor_default_prop)
++get_prop(hal_audio_default, audio_prop)
++get_prop(hal_gnss_default, default_prop)
++get_prop(hal_gnss_default, system_prop)
++get_prop(hal_graphics_allocator_default, default_prop)
++get_prop(hal_graphics_composer_default, default_prop)
++get_prop(hal_graphics_composer_default, system_prop)
++get_prop(hal_sensors_default, default_prop)
++get_prop(hal_sensors_default, persist_debug_prop)
++get_prop(mediacodec, default_prop)
++get_prop(mpdecision, default_prop)
++get_prop(netmgrd, default_prop)
++get_prop(netmgrd, radio_prop)
++get_prop(qmuxd, default_prop)
++get_prop(qmuxd, radio_prop)
++get_prop(rild, default_prop)
++get_prop(rild, vendor_rild_libpath_prop)
++get_prop(sensors, default_prop)
++get_prop(system_server, build_bootimage_prop)
++set_prop(taimport, build_prop)
++
++# --- Camera: the HAL1 stack and our HAL3 adapter run inside cameraserver (legacy passthrough) ---
++allow cameraserver vendor_file:dir r_dir_perms;
++allow cameraserver vendor_file:file rx_file_perms;
++allow cameraserver video_device:chr_file rw_file_perms;
++allow cameraserver camera_data_file:file r_file_perms;
++allow cameraserver tee_device:chr_file getattr;
++allow cameraserver virtual_device_native_service:service_manager find;
++unix_socket_send(cameraserver, camera, mm-qcamerad)
++
++# --- Config files the blobs read from /system/etc (non-Treble layout) ---
++allow hal_gnss_default system_file:file r_file_perms;
++allow rild system_file:file r_file_perms;
++allow sensors system_file:file r_file_perms;
++allow netmgrd system_file:file { r_file_perms lock };
++
++# --- Radio ---
++allow rild system_data_file:dir getattr;
++allow rild radio_core_data_file:dir create_dir_perms;
++allow rild radio_core_data_file:file create_file_perms;
++
++# --- netmgrd's iptables calls touch netd's BPF programs (xt_bpf match). TODO: the program file
++# itself (fs_bpf_netd_shared) is private to system policy; needs a system_ext attribute bridge. ---
++allow netmgrd fs_bpf:dir search;
++allow netmgrd bpfloader:bpf prog_run;
++
++# --- Sony TA (trim area) and credential daemons ---
++allow tad self:global_capability_class_set dac_override;
++allow tad properties_device:dir r_dir_perms;
++allow tad tad_block_device:blk_file ioctl;
++allowxperm tad tad_block_device:blk_file ioctl 0x1260;  # BLKGETSIZE
++allow tad tad_socket:sock_file write;
++allow tad tee_device:chr_file getattr;
++allow init tad_block_device:blk_file setattr;
++# suntrold.sh is labeled credmgrd_exec; let it start suntrold in its own domain
++domain_auto_trans(credmgrd, suntrold_exec, suntrold)
++allow suntrold credmgrd:fd use;
++
++# --- Misc vendor daemons ---
++# (AOSP misctrl/kcmdlinectrl also get denied reading /fstab.qcom and /proc/device-tree on this
++# 3.4 kernel; they handle MTE and 16k-page flags this phone lacks, and their types are private.)
++allow hal_health_default sysfs:file r_file_perms;
++allow hal_lineage_touch_default sysfs:file rw_file_perms;
++allow init sysfs_livedisplay_tuneable:file setattr;
++allow mediacodec default_android_vndservice:service_manager find;
++# init.qcom.rc runs `exec btnvtool` (Bluetooth address); give it its domain
++# (qcom declares btnvtool without the base domain attribute)
++typeattribute btnvtool domain;
++init_daemon_domain(btnvtool)
++allow btnvtool system_file:dir r_dir_perms;
++allow btnvtool system_lib_file:file rx_file_perms;  # libbtnv.so lives in /system/lib here
++allow btnvtool vendor_file:dir r_dir_perms;
++allow btnvtool vendor_file:lnk_file read;
++allow btnvtool sysfs:dir search;
++# SD card read-ahead tuning
++allow vold sysfs_mmc_host:file w_file_perms;
++
++# --- termorola_rngd (runs as root; /proc/sys/kernel/random sysctls) ---
++allow termorola_rngd self:global_capability_class_set dac_override;
++
++# --- Harmless probes: don't log ---
++dontaudit crash_dump resourcecache_data_file:file r_file_perms;
++dontaudit system_server proc:file r_file_perms;
++dontaudit untrusted_app vendor_default_prop:file r_file_perms;
+diff --git a/sepolicy/termorola_rngd.te b/sepolicy/termorola_rngd.te
+new file mode 100644
+index 0000000..55fc416
+--- /dev/null
++++ b/sepolicy/termorola_rngd.te
+@@ -0,0 +1,12 @@
++# termorola_rngd: feeds /dev/hw_random (msm_rng) into the kernel entropy pool (RNDADDENTROPY needs
++# CAP_SYS_ADMIN), sets write_wakeup_threshold, sleeps in poll() on /dev/random, logs to /dev/kmsg.
++type termorola_rngd, domain;
++type termorola_rngd_exec, exec_type, vendor_file_type, file_type;
++init_daemon_domain(termorola_rngd)
++
++allow termorola_rngd hw_random_device:chr_file r_file_perms;
++allow termorola_rngd random_device:chr_file { rw_file_perms ioctl };
++allow termorola_rngd self:global_capability_class_set sys_admin;
++allow termorola_rngd proc_random:dir search;
++allow termorola_rngd proc_random:file w_file_perms;
++allow termorola_rngd kmsg_device:chr_file w_file_perms;
+diff --git a/termorola/termorola_rngd.rc b/termorola/termorola_rngd.rc
+index 5b01ba8..a940790 100644
+--- a/termorola/termorola_rngd.rc
++++ b/termorola/termorola_rngd.rc
+@@ -1,5 +1,5 @@
+ # Started as soon as ueventd has created /dev/hw_random, long before keystore2/KeyMint need
+-# BoringSSL's 256 bits (see termorola_rngd.c).
++# BoringSSL's 256 bits (see termorola_rngd.rs).
+ service termorola_rngd /vendor/bin/termorola_rngd
+     class core
+     user root

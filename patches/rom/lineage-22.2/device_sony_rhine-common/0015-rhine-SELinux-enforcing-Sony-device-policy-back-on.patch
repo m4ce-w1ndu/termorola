@@ -1,0 +1,55 @@
+From e60c85410a03e873ac7855a47eb7f19f1ebcd360 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 09:59:54 +0100
+Subject: [PATCH] rhine: SELinux enforcing, Sony device policy back on
+
+Re-enable device/sony/rhine-common/sepolicy (it was commented out in the
+21.0 trees) and drop androidboot.selinux=permissive. sepolicy-minimal
+keeps only /rca; /idd and /lta-label are labeled by the Sony policies.
+
+Tested: enforcing RAM boot (48 s to boot_completed, same as permissive),
+no service left in the init domain; Wi-Fi, camera preview, video
+recording with audio, flashlight, ringtones (Codec2), video playback,
+vibration all work, no denials apart from AOSP misctrl/kcmdlinectrl/
+storaged probes and netmgrd xt_bpf (see msm8974-common termorola_a15.te).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ BoardConfigCommon.mk           | 4 +---
+ sepolicy-minimal/file_contexts | 2 --
+ 2 files changed, 1 insertion(+), 5 deletions(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index f5a241c..410311a 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -29,7 +29,6 @@ BOARD_KERNEL_IMAGE_NAME := zImage
+ BOARD_KERNEL_BASE     := 0x00000000
+ BOARD_KERNEL_PAGESIZE := 2048
+ BOARD_KERNEL_CMDLINE  := androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x3b7 ehci-hcd.park=3 androidboot.bootdevice=msm_sdcc.1 androidboot.boot_devices=msm_sdcc.1 vmalloc=300M dwc3.maximum_speed=high dwc3_msm.prop_chg_detect=Y
+-BOARD_KERNEL_CMDLINE  += androidboot.selinux=permissive
+ BOARD_MKBOOTIMG_ARGS  := --ramdisk_offset 0x02000000 --tags_offset 0x01E00000
+ TARGET_KERNEL_CLANG_COMPILE := false
+ BOARD_KERNEL_SEPARATED_DT := true
+@@ -65,9 +64,8 @@ TARGET_INIT_VENDOR_LIB := //$(RHINE_COMMON_PATH):libinit_rhine
+ TARGET_RECOVERY_DEVICE_MODULES := libinit_rhine
+ 
+ # SELinux
+-#BOARD_SEPOLICY_DIRS += \
+-#    device/sony/rhine-common/sepolicy
+ BOARD_SEPOLICY_DIRS += \
++    device/sony/rhine-common/sepolicy \
+     device/sony/rhine-common/sepolicy-minimal
+ 
+ # Shims
+diff --git a/sepolicy-minimal/file_contexts b/sepolicy-minimal/file_contexts
+index 039cb53..5685c49 100644
+--- a/sepolicy-minimal/file_contexts
++++ b/sepolicy-minimal/file_contexts
+@@ -1,5 +1,3 @@
+ #/firmware(/.*)?            u:object_r:tmp_root_mount_file:s0
+-/idd(/.*)?                 u:object_r:tmp_root_mount_file:s0
+ #/persist(/.*)?             u:object_r:tmp_root_mount_file:s0
+ /rca(/.*)?                 u:object_r:tmp_root_mount_file:s0
+-/lta-label(/.*)?           u:object_r:tmp_root_mount_file:s0
