@@ -1,0 +1,52 @@
+From 6c7b41a07f64e7911e00e3b208384d25aaa1bcf8 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:36:53 +0100
+Subject: [PATCH] rhine-common: ext4 /cache only
+
+Same reason as /data (8260482): Android 15's f2fs format uses features
+the 3.4 f2fs driver can't handle. The f2fs /cache line was left behind;
+it went unnoticed while cache still held the old ext4 file system. After
+a wipe, recovery formats /cache with the first fstab entry (f2fs), the
+kernel refuses to mount it (EINVAL) and Android never finishes booting.
+Also mark ext4 /cache formattable so a fastboot-erased cache is
+formatted on first boot, like /data.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ rootdir/fstab.full | 5 +++--
+ rootdir/fstab.qcom | 5 +++--
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/rootdir/fstab.full b/rootdir/fstab.full
+index c85e26a..1d8d692 100644
+--- a/rootdir/fstab.full
++++ b/rootdir/fstab.full
+@@ -6,8 +6,9 @@
+ /dev/block/platform/msm_sdcc.1/by-name/boot        /boot      emmc  defaults                                       recoveryonly
+ /dev/block/platform/msm_sdcc.1/by-name/FOTAKernel  /recovery  emmc  defaults                                       recoveryonly
+ /dev/block/platform/msm_sdcc.1/by-name/system      /system    ext4  ro,barrier=1                                   wait
+-/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check
+-/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     f2fs  noatime,nosuid,nodev,rw,inline_xattr                                      wait,check
++/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,formattable
++# Termorola: no f2fs /cache either (same 3.4 f2fs limits as /data, see fstab.qcom); recovery
++# formats with the first /cache entry, so an f2fs line here made it write f2fs that never mounts.
+ # Termorola: no f2fs /data on the 3.4 kernel (see fstab.qcom)
+ /dev/block/platform/msm_sdcc.1/by-name/userdata    /data      ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,encryptable=footer,length=-16384
+ tmpfs                                              /idd       tmpfs size=8M,nosuid,nodev,noatime,noexec                                       defaults,notrim
+diff --git a/rootdir/fstab.qcom b/rootdir/fstab.qcom
+index a112e7e..a477ff6 100644
+--- a/rootdir/fstab.qcom
++++ b/rootdir/fstab.qcom
+@@ -9,8 +9,9 @@
+ 
+ /dev/block/platform/msm_sdcc.1/by-name/boot        /boot      emmc  defaults                                       recoveryonly
+ /dev/block/platform/msm_sdcc.1/by-name/FOTAKernel  /recovery  emmc  defaults                                       recoveryonly
+-/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     f2fs  noatime,nosuid,nodev,rw,inline_xattr                                      wait,check
+-/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check
++# Termorola: no f2fs /cache either (same 3.4 f2fs limits as /data, see fstab.qcom); recovery
++# formats with the first /cache entry, so an f2fs line here made it write f2fs that never mounts.
++/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,formattable
+ # Termorola: no f2fs /data. Android 15 formats f2fs with extra_attr/quota/verity/encrypt, which the
+ # 3.4 f2fs driver mounts anyway and then panics on (update_sit_entry). ext4 as formatted by
+ # Android 15 (no metadata_csum or project quota unless asked) is fine on 3.4.

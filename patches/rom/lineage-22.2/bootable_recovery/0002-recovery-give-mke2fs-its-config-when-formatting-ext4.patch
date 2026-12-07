@@ -1,0 +1,37 @@
+From ac694f0cb5d13d3f535b60f5b8793afd588b9e31 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:55:50 +0100
+Subject: [PATCH] recovery: give mke2fs its config when formatting ext4
+
+The recovery's mke2fs config is installed as
+/system/etc/mke2fs.conf.recovery, but mke2fs reads /etc/mke2fs.conf.
+It finds nothing and uses its built-in defaults, which enable 64bit and
+metadata_csum. The 3.4 kernel can't mount that ext4 (unsupported
+optional features 0x400), so after a factory reset neither /data nor
+/cache mounted, Android asked recovery to wipe again, and the phone
+looped. Set MKE2FS_CONFIG to the installed file.
+
+Found from the recovery log and dumpe2fs of both partitions.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+Change-Id: I03dd30779b0ca56e3a9d3e96dadaa34d5eecdc31
+---
+ recovery_utils/roots.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/recovery_utils/roots.cpp b/recovery_utils/roots.cpp
+index aef1347..7eb517c 100644
+--- a/recovery_utils/roots.cpp
++++ b/recovery_utils/roots.cpp
+@@ -331,6 +331,10 @@ int format_volume(const std::string& volume, const std::string& directory,
+ 
+   if ((v->fs_type == "ext4" && new_fstype.empty()) || new_fstype == "ext4") {
+     LOG(INFO) << "Formatting " << v->blk_device << " as ext4";
++    // Termorola: recovery installs the mke2fs config as /system/etc/mke2fs.conf.recovery, but
++    // mke2fs looks for /etc/mke2fs.conf. Without it, mke2fs falls back to its built-in defaults
++    // (64bit, metadata_csum), which the 3.4 kernel's ext4 can't mount. Point it at the file.
++    setenv("MKE2FS_CONFIG", "/system/etc/mke2fs.conf.recovery", 1);
+     static constexpr int kBlockSize = 4096;
+     std::vector<std::string> mke2fs_args = {
+       "/system/bin/mke2fs", "-F", "-t", "ext4", "-b", std::to_string(kBlockSize),
