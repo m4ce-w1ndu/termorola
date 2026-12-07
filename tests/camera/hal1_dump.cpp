@@ -14,6 +14,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <hardware/camera.h>
 #include <hardware/hardware.h>
@@ -98,7 +99,11 @@ int main(int argc, char** argv) {
         if (setmax) setmax(4);
         if (start) start();
     }
-    const char* path = argc > 1 ? argv[1] : "/system/lib/hw/camera.msm8974.so";
+    // hal1_dump [module.so] [ids, e.g. "0,0,1"] [delay ms before each open] [-q: no params]
+    const char* path = argc > 1 ? argv[1] : "/system/lib/hw/camera.qcom.so";
+    const char* ids = argc > 2 ? argv[2] : nullptr;
+    int delay_ms = argc > 3 ? atoi(argv[3]) : 0;
+    bool quiet = argc > 4 && !strcmp(argv[4], "-q");
     void* h = dlopen(path, RTLD_NOW);
     if (!h) { fprintf(stderr, "dlopen %s: %s\n", path, dlerror()); return 1; }
     auto* mod = reinterpret_cast<camera_module_t*>(dlsym(h, HAL_MODULE_INFO_SYM_AS_STR));
@@ -106,7 +111,19 @@ int main(int argc, char** argv) {
     printf("module: %s, module_api 0x%x\n", mod->common.name, mod->common.module_api_version);
     int n = mod->get_number_of_cameras();
     printf("cameras: %d\n", n);
-    for (int id = 0; id < n; id++) {
+    int list[16], cnt = 0;
+    if (ids) {
+        char buf[64];
+        snprintf(buf, sizeof(buf), "%s", ids);
+        char* sv = nullptr;
+        for (char* t = strtok_r(buf, ",", &sv); t && cnt < 16; t = strtok_r(nullptr, ",", &sv))
+            list[cnt++] = atoi(t);
+    } else {
+        for (int id = 0; id < n && id < 16; id++) list[cnt++] = id;
+    }
+    for (int k = 0; k < cnt; k++) {
+        int id = list[k];
+        if (delay_ms) usleep(delay_ms * 1000);
         camera_info info{};
         mod->get_camera_info(id, &info);
         printf("\n== camera %d: facing %d orientation %d device_version 0x%x\n", id, info.facing,
@@ -116,9 +133,12 @@ int main(int argc, char** argv) {
         hw_device_t* dev = nullptr;
         int rc = mod->common.methods->open(&mod->common, name, &dev);
         if (rc || !dev) { printf("open failed: %d\n", rc); continue; }
+        printf("open OK\n");
         auto* cam = reinterpret_cast<camera_device_t*>(dev);
         cam->ops->set_callbacks(cam, notify_cb, data_cb, data_ts_cb, request_memory, nullptr);
-        char* params = cam->ops->get_parameters(cam);
+        // HAL1_DUMP_WAIT_MS: wait after open before reading parameters (async pipeline init?)
+        if (const char* w = getenv("HAL1_DUMP_WAIT_MS")) usleep(atoi(w) * 1000);
+        char* params = quiet ? nullptr : cam->ops->get_parameters(cam);
         // one key=value per line
         char* save = nullptr;
         for (char* p = params ? strtok_r(params, ";", &save) : nullptr; p;

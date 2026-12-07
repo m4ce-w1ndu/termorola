@@ -12,3 +12,6 @@ for t in hal1_dump; do
     -o "$OUT/$t" "$(dirname "$0")/$t.cpp" -ldl -landroid -static-libstdc++
   echo "$OUT/$t"
 done
+CC=${CXX%++}
+"$CC" -O1 -Wall -Werror -shared -fPIC -o "$OUT/libopenlog.so" "$(dirname "$0")/openlog.c" -ldl
+echo "$OUT/libopenlog.so"
