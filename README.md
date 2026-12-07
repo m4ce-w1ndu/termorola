@@ -8,9 +8,10 @@ original Linux 3.4 kernel, and by bridging the gaps between 2014-era Sony and Qu
 Android 15. The goal: a lean, usable daily system for a small phone with 2 GB of RAM.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="240" alt="Home screen">
-  <img src="docs/screenshots/drawer.png" width="240" alt="App drawer">
-  <img src="docs/screenshots/settings.png" width="240" alt="Settings">
+  <img src="docs/screenshots/home.png" width="200" alt="Home screen">
+  <img src="docs/screenshots/quick-settings.png" width="200" alt="Quick settings">
+  <img src="docs/screenshots/drawer.png" width="200" alt="App drawer">
+  <img src="docs/screenshots/settings.png" width="200" alt="Settings">
 </p>
 
 > **Status: early alpha.** It boots to a usable Android 15 in under a minute, but it is young.
@@ -23,8 +24,8 @@ Android 15. The goal: a lean, usable daily system for a small phone with 2 GB of
 | Boot | Android 15 to the setup wizard / home screen in ~55 s |
 | Display, touch, GPU | yes (Adreno 330) |
 | Wi-Fi | connects (WPA2 and WPA2/WPA3-transition networks), DHCP, internet |
-| Audio | speaker playback, ringtones |
-| Camera | rear (20.7 MP) and front: preview at 30 fps, photos, autofocus, tap to focus, zoom, flash, switching |
+| Audio | speaker playback, ringtones and notification sounds |
+| Camera | rear (20.7 MP) and front: preview at 30 fps, photos, autofocus, tap to focus, zoom, switching; flash and flashlight not working yet |
 | Sensors | accelerometer, proximity, light |
 | Vibration | yes |
 | Modem | RIL starts and talks to the modem; calls, SMS and mobile data are **not tested yet** |
