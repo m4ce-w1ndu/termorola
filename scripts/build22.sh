@@ -8,6 +8,8 @@ set -o pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); ROOT=${ROOT#/run/host}
 cd "$ROOT/src/lineage-22.2" || exit 1
 [ "${TERMOROLA_RELEASE:-}" = 1 ] || export WITH_ADB_INSECURE=true
+# Neutral build user/host (they end up in ro.build.user/host and the build number)
+export BUILD_USERNAME=termorola BUILD_HOSTNAME=termorola
 source build/envsetup.sh >/dev/null
 lunch lineage_amami-bp1a-userdebug >/dev/null 2>&1 || { echo LUNCH FAILED; exit 1; }
 export USE_CCACHE=1 CCACHE_DIR=$ROOT/src/.ccache CCACHE_EXEC=/usr/bin/ccache

@@ -46,6 +46,11 @@ do_sync() {
       echo "CONFLICT in $p: resolve, git rebase --continue, then rerun scripts/monthly.sh sync"; exit 1; fi
   done
   NEW=$(spl); echo "security patch level: ${OLD:-?} -> ${NEW:-?}"
+  say "regenerate the Termorola string overlay from the new LineageOS texts"
+  RC=$S/device/sony/rhine-common
+  python3 scripts/mkoverlay.py "$S" "$RC/overlay-termorola"
+  git -C "$RC" add -A overlay-termorola
+  git -C "$RC" diff --cached --quiet || git -C "$RC" commit -qm "rhine-common: regenerate Termorola string overlay"
   say "export rebased patches"; scripts/export-patches.sh
   git add -A patches && { git diff --cached --quiet || git commit -qm "patches: rebased onto LineageOS 22.2 (security patch ${NEW:-?})"; }
 }
