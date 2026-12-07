@@ -1,0 +1,1747 @@
+From f8de83bc05034cb63803dd2e9f84b768d856d2dc Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 01:49:41 +0100
+Subject: [PATCH] msm8974-common: camera: HAL1 -> HAL3 adapter (camera.qcom)
+
+Android 15 rejects camera HAL1 devices ("Unsupported HIDL device HAL major
+version 1"), and Sony's rhine camera stack is HAL1 only, so apps saw no
+cameras. camera3/ is the module the legacy provider now loads
+(camera.qcom): it presents both cameras as camera device 3.2 at hardware
+level LEGACY and drives Sony's HAL1 through the former LineageOS wrapper,
+renamed camera.hal1wrapper and loaded by path.
+
+- static metadata from the HAL1 parameters (preview/YUV sizes up to
+  1080p, JPEG sizes up to 5248x3936, fps ranges, AF/flash modes, focal
+  length, view angles, zoom ratios, focus areas)
+- preview/YUV: our own HAL1 preview window (requested count + 2 buffers,
+  so holding the newest frame never starves the HAL); each request gets a
+  fresh NV21 frame (strictly increasing timestamps), centre-cropped to the
+  output aspect and scaled with libyuv into any 4:2:0 layout; YUV streams
+  declare HW_CAMERA_WRITE so gralloc can resolve IMPLEMENTATION_DEFINED
+- JPEG: HAL1 take_picture into the BLOB buffer with camera3_jpeg_blob,
+  preview restarted afterwards
+- 3A: AF modes, AF trigger -> auto_focus with HAL1 focus callbacks, AF
+  regions -> focus-areas (tap to focus), crop region -> HAL1 zoom steps
+  (rear up to 8x), flash/torch, exposure compensation, fps range; HAL1
+  parameters that get rejected are applied key by key and logged
+- flush: queued requests return ERROR_REQUEST with error buffers and the
+  acquire fences as release fences, so draining and camera switches work
+- 1/s throughput stats and slow-step warnings in logcat
+
+Tested on amami with Aperture: rear and front preview at 30 fps (13 ms
+per frame copy), camera switching (~1.3 s, no drain timeouts), 20.7 MP
+photo saved with EXIF. Sony's hardware JPEG path (OMX) needs
+libmmjpeg/libmmqjpeg_codec, which no rhine vendor tree ships; its
+software fallback is used.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ camera/Android.mk          |    2 +-
+ camera3/Android.bp         |   28 +
+ camera3/Camera3Adapter.cpp | 1648 ++++++++++++++++++++++++++++++++++++
+ 3 files changed, 1677 insertions(+), 1 deletion(-)
+ create mode 100644 camera3/Android.bp
+ create mode 100644 camera3/Camera3Adapter.cpp
+
+diff --git a/camera/Android.mk b/camera/Android.mk
+index 8170231..bed22fd 100644
+--- a/camera/Android.mk
++++ b/camera/Android.mk
+@@ -22,7 +22,7 @@ LOCAL_STATIC_LIBRARIES := \
+     libarect
+ 
+ LOCAL_MODULE_RELATIVE_PATH := hw
+-LOCAL_MODULE := camera.qcom
++LOCAL_MODULE := camera.hal1wrapper
+ LOCAL_MODULE_TAGS := optional
+ 
+ include $(BUILD_SHARED_LIBRARY)
+diff --git a/camera3/Android.bp b/camera3/Android.bp
+new file mode 100644
+index 0000000..28dad6a
+--- /dev/null
++++ b/camera3/Android.bp
+@@ -0,0 +1,28 @@
++// HAL1 -> HAL3 camera adapter for msm8974 Sony devices (Android 15 dropped HAL1 devices).
++// Exposes camera device API 3.2 to the legacy camera provider (camera.qcom, as before) and drives
++// Sony's HAL1 stack through camera.hal1wrapper (the former LineageOS camera wrapper).
++cc_library_shared {
++    name: "camera.qcom",
++    relative_install_path: "hw",
++    srcs: [
++        "Camera3Adapter.cpp",
++    ],
++    header_libs: ["libhardware_headers"],
++    shared_libs: [
++        "libcamera_client",
++        "libcamera_metadata",
++        "libcutils",
++        "libhardware",
++        "liblog",
++        "libsync",
++        "libui",
++        "libutils",
++        "libyuv",
++    ],
++    required: ["camera.hal1wrapper"],
++    cflags: [
++        "-Wall",
++        "-Werror",
++        "-Wno-unused-parameter",
++    ],
++}
+diff --git a/camera3/Camera3Adapter.cpp b/camera3/Camera3Adapter.cpp
+new file mode 100644
+index 0000000..4333f14
+--- /dev/null
++++ b/camera3/Camera3Adapter.cpp
+@@ -0,0 +1,1648 @@
++/*
++ * HAL1 -> HAL3 camera adapter for Sony msm8974 devices (Termorola).
++ *
++ * Android 11 removed camera HAL1 devices from the camera service, and Android 15's
++ * CameraProviderManager rejects them ("Unsupported HIDL device HAL major version 1"). Sony's rhine
++ * camera stack is HAL1 only. This module is what the legacy camera provider loads (camera.qcom); it
++ * presents each camera as a camera device 3.2 at hardware level LEGACY and drives Sony's HAL1 stack
++ * through camera.hal1wrapper (the LineageOS wrapper that fixes up Sony's parameters).
++ *
++ *   static metadata   built once per camera from the HAL1 parameter string (sizes, fps ranges,
++ *                     focus/flash modes, focal length, view angles)
++ *   YUV / preview     HAL1 preview frames (NV21, our own preview window) are copied, converted and
++ *                     scaled into each requested output buffer
++ *   JPEG              HAL1 take_picture; the compressed image goes into the BLOB buffer with the
++ *                     camera3_jpeg_blob trailer; preview is restarted afterwards
++ *   3A                HAL1 does it; requests map to HAL1 parameters, AF triggers to auto_focus(),
++ *                     results report simple LEGACY-style states
++ */
++#define LOG_TAG "Camera3Adapter"
++// #define LOG_NDEBUG 0
++
++#include <dlfcn.h>
++#include <errno.h>
++#include <math.h>
++#include <pthread.h>
++#include <string.h>
++#include <sys/mman.h>
++
++#include <condition_variable>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <camera/CameraParameters.h>
++#include <cutils/ashmem.h>
++#include <cutils/properties.h>
++#include <hardware/camera.h>
++#include <hardware/camera3.h>
++#include <hardware/camera_common.h>
++#include <hardware/gralloc.h>
++#include <hardware/hardware.h>
++#include <libyuv.h>
++#include <log/log.h>
++#include <sync/sync.h>
++#include <system/camera_metadata.h>
++#include <ui/GraphicBuffer.h>
++#include <ui/GraphicBufferAllocator.h>
++#include <ui/GraphicBufferMapper.h>
++#include <ui/Rect.h>
++#include <utils/Timers.h>
++
++using android::CameraParameters;
++using android::GraphicBufferAllocator;
++using android::GraphicBufferMapper;
++using android::Rect;
++using android::String8;
++
++namespace {
++
++constexpr int kMaxCameras = 2;
++constexpr uint32_t kMaxPreviewW = 1920, kMaxPreviewH = 1080;  // YUV streams offered up to 1080p
++constexpr int kHal1PreviewBuffers = 6;
++constexpr nsecs_t kFrameTimeout = ms2ns(1000);
++constexpr nsecs_t kJpegTimeout = ms2ns(8000);
++
++camera_module_t* gHal1 = nullptr;  // camera.hal1wrapper
++std::mutex gModuleLock;
++
++struct Size {
++    int32_t w, h;
++};
++
++std::vector<Size> parseSizes(const char* s) {
++    std::vector<Size> out;
++    if (!s) return out;
++    const char* p = s;
++    while (*p) {
++        int w = 0, h = 0;
++        if (sscanf(p, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) out.push_back({w, h});
++        const char* c = strchr(p, ',');
++        if (!c) break;
++        p = c + 1;
++    }
++    return out;
++}
++
++// "(1000,15000),(1000,30000)" -> pairs in fps (not milli-fps)
++std::vector<std::pair<int32_t, int32_t>> parseFpsRanges(const char* s) {
++    std::vector<std::pair<int32_t, int32_t>> out;
++    if (!s) return out;
++    const char* p = s;
++    while ((p = strchr(p, '('))) {
++        int lo = 0, hi = 0;
++        if (sscanf(p, "(%d,%d)", &lo, &hi) == 2) {
++            int32_t l = std::max(1, (lo + 999) / 1000), h = hi / 1000;
++            if (h >= l) out.push_back({l, h});
++        }
++        p++;
++    }
++    return out;
++}
++
++bool listHas(const char* list, const char* value) {
++    if (!list || !value) return false;
++    std::string l(list), v(value);
++    size_t pos = 0;
++    while (pos <= l.size()) {
++        size_t c = l.find(',', pos);
++        if (l.compare(pos, (c == std::string::npos ? l.size() : c) - pos, v) == 0) return true;
++        if (c == std::string::npos) break;
++        pos = c + 1;
++    }
++    return false;
++}
++
++// --- metadata helper ---------------------------------------------------------------------------
++class Meta {
++  public:
++    explicit Meta(size_t entries = 160, size_t data = 16 * 1024)
++        : m(allocate_camera_metadata(entries, data)) {}
++    explicit Meta(camera_metadata_t* own) : m(own) {}
++    ~Meta() {
++        if (m) free_camera_metadata(m);
++    }
++    Meta(const Meta&) = delete;
++    Meta& operator=(const Meta&) = delete;
++
++    camera_metadata_t* release() {
++        auto r = m;
++        m = nullptr;
++        return r;
++    }
++    camera_metadata_t* get() const { return m; }
++
++    template <typename T>
++    void set(uint32_t tag, const T* data, size_t count) {
++        camera_metadata_entry_t e;
++        if (find_camera_metadata_entry(m, tag, &e) == 0) {
++            if (update_camera_metadata_entry(m, e.index, data, count, nullptr) == 0) return;
++        }
++        if (add_camera_metadata_entry(m, tag, data, count) != 0) {
++            grow(1, count * 8 + 64);
++            add_camera_metadata_entry(m, tag, data, count);
++        }
++    }
++    void setU8(uint32_t tag, uint8_t v) { set(tag, &v, 1); }
++    void setI32(uint32_t tag, int32_t v) { set(tag, &v, 1); }
++    void setI64(uint32_t tag, int64_t v) { set(tag, &v, 1); }
++    void setF(uint32_t tag, float v) { set(tag, &v, 1); }
++    template <typename T>
++    void setV(uint32_t tag, const std::vector<T>& v) {
++        if (!v.empty()) set(tag, v.data(), v.size());
++    }
++
++    bool getI32(uint32_t tag, int32_t* out, size_t n = 1) const {
++        camera_metadata_ro_entry_t e;
++        if (!m || find_camera_metadata_ro_entry(m, tag, &e) || e.count < n) return false;
++        for (size_t i = 0; i < n; i++) out[i] = e.data.i32[i];
++        return true;
++    }
++    bool getU8(uint32_t tag, uint8_t* out) const {
++        camera_metadata_ro_entry_t e;
++        if (!m || find_camera_metadata_ro_entry(m, tag, &e) || e.count < 1) return false;
++        *out = e.data.u8[0];
++        return true;
++    }
++    bool getF(uint32_t tag, float* out) const {
++        camera_metadata_ro_entry_t e;
++        if (!m || find_camera_metadata_ro_entry(m, tag, &e) || e.count < 1) return false;
++        *out = e.data.f[0];
++        return true;
++    }
++    bool getI64(uint32_t tag, int64_t* out) const {
++        camera_metadata_ro_entry_t e;
++        if (!m || find_camera_metadata_ro_entry(m, tag, &e) || e.count < 1) return false;
++        *out = e.data.i64[0];
++        return true;
++    }
++
++  private:
++    void grow(size_t extraEntries, size_t extraData) {
++        size_t ec = get_camera_metadata_entry_capacity(m) + extraEntries + 32;
++        size_t dc = get_camera_metadata_data_capacity(m) + extraData + 1024;
++        camera_metadata_t* n = allocate_camera_metadata(ec, dc);
++        append_camera_metadata(n, m);
++        free_camera_metadata(m);
++        m = n;
++    }
++    camera_metadata_t* m;
++};
++
++// --- per-camera static information -------------------------------------------------------------
++struct StaticInfo {
++    bool valid = false;
++    int facing = CAMERA_FACING_BACK;
++    int orientation = 0;
++    std::vector<Size> yuvSizes;      // preview sizes offered as YUV / IMPLEMENTATION_DEFINED
++    std::vector<Size> jpegSizes;     // picture sizes
++    std::vector<std::pair<int32_t, int32_t>> fps;
++    bool hasFlash = false, hasAf = false;
++    std::vector<uint8_t> afModes;
++    std::vector<int> zoomRatios;  // HAL1 zoom-ratios (x100), index = HAL1 "zoom"
++    int maxFocusAreas = 0;
++    Size active{0, 0};
++    float focal = 4.0f;
++    int32_t jpegMaxSize = 0;
++    camera_metadata_t* meta = nullptr;
++    std::string conflicting;  // the other camera's id
++    const char* conflictingList[1] = {nullptr};
++};
++StaticInfo gInfo[kMaxCameras];
++
++int hal1Open(int id, camera_device_t** dev) {
++    char name[8];
++    snprintf(name, sizeof(name), "%d", id);
++    hw_device_t* d = nullptr;
++    int rc = gHal1->common.methods->open(&gHal1->common, name, &d);
++    if (rc || !d) {
++        ALOGE("HAL1 open of camera %d failed: %d", id, rc);
++        return rc ? rc : -ENODEV;
++    }
++    *dev = reinterpret_cast<camera_device_t*>(d);
++    return 0;
++}
++
++// minimal HAL1 callbacks for the static-info probe (the probe never streams)
++camera_memory_t* probeRequestMemory(int, size_t, unsigned int, void*) { return nullptr; }
++void probeNotify(int32_t, int32_t, int32_t, void*) {}
++void probeData(int32_t, const camera_memory_t*, unsigned int, camera_frame_metadata_t*, void*) {}
++void probeDataTs(nsecs_t, int32_t, const camera_memory_t*, unsigned int, void*) {}
++
++void buildStaticMetadata(int id, StaticInfo& si, const CameraParameters& p) {
++    Meta m(200, 24 * 1024);
++
++    for (auto s : parseSizes(p.get(CameraParameters::KEY_SUPPORTED_PREVIEW_SIZES)))
++        if (s.w <= (int32_t)kMaxPreviewW && s.h <= (int32_t)kMaxPreviewH) si.yuvSizes.push_back(s);
++    si.jpegSizes = parseSizes(p.get(CameraParameters::KEY_SUPPORTED_PICTURE_SIZES));
++    si.fps = parseFpsRanges(p.get(CameraParameters::KEY_SUPPORTED_PREVIEW_FPS_RANGE));
++    // LEGACY clients want ranges up to 30 fps; higher ones need constrained high-speed sessions
++    std::vector<std::pair<int32_t, int32_t>> fps;
++    for (auto& r : si.fps)
++        if (r.second <= 30) fps.push_back(r);
++    if (fps.empty()) fps.push_back({15, 30});
++    if (fps.back().first != fps.back().second && fps.back().second == 30) fps.push_back({30, 30});
++    si.fps = fps;
++
++    for (auto& s : si.jpegSizes)
++        if ((int64_t)s.w * s.h > (int64_t)si.active.w * si.active.h) si.active = s;
++    if (si.active.w == 0 && !si.yuvSizes.empty()) si.active = si.yuvSizes[0];
++    // JPEG buffers: generous, Sony's encoder at q95 stays well below w*h/2 for real scenes
++    si.jpegMaxSize = si.active.w * si.active.h / 2 + 256 * 1024;
++
++    const char* focus = p.get(CameraParameters::KEY_SUPPORTED_FOCUS_MODES);
++    const char* flash = p.get(CameraParameters::KEY_SUPPORTED_FLASH_MODES);
++    si.hasFlash = listHas(flash, CameraParameters::FLASH_MODE_TORCH);
++    si.hasAf = listHas(focus, CameraParameters::FOCUS_MODE_AUTO);
++    si.afModes.push_back(ANDROID_CONTROL_AF_MODE_OFF);
++    if (si.hasAf) si.afModes.push_back(ANDROID_CONTROL_AF_MODE_AUTO);
++    if (listHas(focus, CameraParameters::FOCUS_MODE_MACRO))
++        si.afModes.push_back(ANDROID_CONTROL_AF_MODE_MACRO);
++    if (listHas(focus, CameraParameters::FOCUS_MODE_CONTINUOUS_PICTURE))
++        si.afModes.push_back(ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE);
++    if (listHas(focus, CameraParameters::FOCUS_MODE_CONTINUOUS_VIDEO))
++        si.afModes.push_back(ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO);
++
++    if (p.get(CameraParameters::KEY_ZOOM_SUPPORTED) &&
++        !strcmp(p.get(CameraParameters::KEY_ZOOM_SUPPORTED), CameraParameters::TRUE)) {
++        const char* z = p.get(CameraParameters::KEY_ZOOM_RATIOS);
++        for (const char* q = z; q && *q;) {
++            si.zoomRatios.push_back(atoi(q));
++            q = strchr(q, ',');
++            if (q) q++;
++        }
++    }
++    si.maxFocusAreas = si.hasAf ? std::max(0, p.getInt(CameraParameters::KEY_MAX_NUM_FOCUS_AREAS)) : 0;
++    si.focal = p.getFloat(CameraParameters::KEY_FOCAL_LENGTH);
++    if (!(si.focal > 0)) si.focal = 4.0f;
++    float hfov = p.getFloat(CameraParameters::KEY_HORIZONTAL_VIEW_ANGLE);
++    float vfov = p.getFloat(CameraParameters::KEY_VERTICAL_VIEW_ANGLE);
++    if (!(hfov > 0)) hfov = 60.0f;
++    if (!(vfov > 0)) vfov = 45.0f;
++    float physW = 2.0f * si.focal * tanf(hfov * float(M_PI) / 360.0f);
++    float physH = 2.0f * si.focal * tanf(vfov * float(M_PI) / 360.0f);
++
++    // --- info / sensor / lens
++    m.setU8(ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL, ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY);
++    m.setU8(ANDROID_LENS_FACING, si.facing == CAMERA_FACING_FRONT ? ANDROID_LENS_FACING_FRONT
++                                                                   : ANDROID_LENS_FACING_BACK);
++    m.setI32(ANDROID_SENSOR_ORIENTATION, si.orientation);
++    int32_t active[4] = {0, 0, si.active.w, si.active.h};
++    m.set(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE, active, 4);
++    m.set(ANDROID_SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE, active, 4);
++    int32_t pixel[2] = {si.active.w, si.active.h};
++    m.set(ANDROID_SENSOR_INFO_PIXEL_ARRAY_SIZE, pixel, 2);
++    float phys[2] = {physW, physH};
++    m.set(ANDROID_SENSOR_INFO_PHYSICAL_SIZE, phys, 2);
++    m.setU8(ANDROID_SENSOR_INFO_TIMESTAMP_SOURCE, ANDROID_SENSOR_INFO_TIMESTAMP_SOURCE_UNKNOWN);
++    m.setF(ANDROID_LENS_INFO_AVAILABLE_FOCAL_LENGTHS, si.focal);
++    m.setF(ANDROID_LENS_INFO_MINIMUM_FOCUS_DISTANCE, si.hasAf ? 10.0f : 0.0f);  // 10 cm macro
++    m.setF(ANDROID_LENS_INFO_HYPERFOCAL_DISTANCE, si.hasAf ? 0.5f : 0.0f);
++    m.setU8(ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION,
++            ANDROID_LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED);
++    m.setU8(ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION,
++            ANDROID_LENS_OPTICAL_STABILIZATION_MODE_OFF);
++
++    // --- streams
++    std::vector<int32_t> configs;
++    std::vector<int64_t> minDur, stall;
++    auto add = [&](int32_t fmt, const Size& s, int64_t dur, int64_t st) {
++        configs.insert(configs.end(),
++                       {fmt, s.w, s.h, ANDROID_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT});
++        minDur.insert(minDur.end(), {fmt, s.w, s.h, dur});
++        stall.insert(stall.end(), {fmt, s.w, s.h, st});
++    };
++    for (auto& s : si.yuvSizes) {
++        add(HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED, s, 33333333LL, 0);
++        add(HAL_PIXEL_FORMAT_YCbCr_420_888, s, 33333333LL, 0);
++    }
++    for (auto& s : si.jpegSizes) add(HAL_PIXEL_FORMAT_BLOB, s, 33333333LL, 500000000LL);
++    m.setV(ANDROID_SCALER_AVAILABLE_STREAM_CONFIGURATIONS, configs);
++    m.setV(ANDROID_SCALER_AVAILABLE_MIN_FRAME_DURATIONS, minDur);
++    m.setV(ANDROID_SCALER_AVAILABLE_STALL_DURATIONS, stall);
++    float maxZoom = si.zoomRatios.size() > 1 ? si.zoomRatios.back() / 100.0f : 1.0f;
++    m.setF(ANDROID_SCALER_AVAILABLE_MAX_DIGITAL_ZOOM, maxZoom);
++    m.setU8(ANDROID_SCALER_CROPPING_TYPE, ANDROID_SCALER_CROPPING_TYPE_CENTER_ONLY);
++    m.setI32(ANDROID_JPEG_MAX_SIZE, si.jpegMaxSize);
++    int32_t thumbs[4] = {0, 0, 160, 120};
++    m.set(ANDROID_JPEG_AVAILABLE_THUMBNAIL_SIZES, thumbs, 4);
++
++    // --- request handling
++    int32_t maxStreams[3] = {0, 2, 1};  // raw, processed (YUV), stalling (JPEG)
++    m.set(ANDROID_REQUEST_MAX_NUM_OUTPUT_STREAMS, maxStreams, 3);
++    m.setU8(ANDROID_REQUEST_PIPELINE_MAX_DEPTH, 4);
++    m.setI32(ANDROID_REQUEST_PARTIAL_RESULT_COUNT, 1);
++    m.setI32(ANDROID_SYNC_MAX_LATENCY, ANDROID_SYNC_MAX_LATENCY_UNKNOWN);
++    uint8_t caps = ANDROID_REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE;
++    m.setU8(ANDROID_REQUEST_AVAILABLE_CAPABILITIES, caps);
++
++    // --- 3A and processing modes
++    std::vector<int32_t> fpsList;
++    for (auto& r : si.fps) fpsList.insert(fpsList.end(), {r.first, r.second});
++    m.setV(ANDROID_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES, fpsList);
++    std::vector<uint8_t> aeModes = {ANDROID_CONTROL_AE_MODE_ON};
++    if (si.hasFlash) {
++        aeModes.push_back(ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH);
++        aeModes.push_back(ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH);
++    }
++    m.setV(ANDROID_CONTROL_AE_AVAILABLE_MODES, aeModes);
++    int minEc = p.getInt(CameraParameters::KEY_MIN_EXPOSURE_COMPENSATION);
++    int maxEc = p.getInt(CameraParameters::KEY_MAX_EXPOSURE_COMPENSATION);
++    float ecStep = p.getFloat(CameraParameters::KEY_EXPOSURE_COMPENSATION_STEP);
++    if (!(ecStep > 0) || minEc >= maxEc) minEc = maxEc = 0, ecStep = 1.0f;
++    int32_t ecRange[2] = {minEc, maxEc};
++    m.set(ANDROID_CONTROL_AE_COMPENSATION_RANGE, ecRange, 2);
++    camera_metadata_rational_t step = {int32_t(lroundf(ecStep * 600)), 600};
++    m.set(ANDROID_CONTROL_AE_COMPENSATION_STEP, &step, 1);
++    m.setU8(ANDROID_CONTROL_AE_AVAILABLE_ANTIBANDING_MODES,
++            ANDROID_CONTROL_AE_ANTIBANDING_MODE_AUTO);
++    m.setU8(ANDROID_CONTROL_AE_LOCK_AVAILABLE, ANDROID_CONTROL_AE_LOCK_AVAILABLE_FALSE);
++    m.setU8(ANDROID_CONTROL_AWB_AVAILABLE_MODES, ANDROID_CONTROL_AWB_MODE_AUTO);
++    m.setU8(ANDROID_CONTROL_AWB_LOCK_AVAILABLE, ANDROID_CONTROL_AWB_LOCK_AVAILABLE_FALSE);
++    m.setV(ANDROID_CONTROL_AF_AVAILABLE_MODES, si.afModes);
++    m.setU8(ANDROID_CONTROL_AVAILABLE_MODES, ANDROID_CONTROL_MODE_AUTO);
++    m.setU8(ANDROID_CONTROL_AVAILABLE_SCENE_MODES, ANDROID_CONTROL_SCENE_MODE_DISABLED);
++    m.setU8(ANDROID_CONTROL_AVAILABLE_EFFECTS, ANDROID_CONTROL_EFFECT_MODE_OFF);
++    m.setU8(ANDROID_CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES,
++            ANDROID_CONTROL_VIDEO_STABILIZATION_MODE_OFF);
++    int32_t regions[3] = {0, 0, std::min(si.maxFocusAreas, 1)};  // AE, AWB, AF
++    m.set(ANDROID_CONTROL_MAX_REGIONS, regions, 3);
++    m.setU8(ANDROID_FLASH_INFO_AVAILABLE, si.hasFlash ? ANDROID_FLASH_INFO_AVAILABLE_TRUE
++                                                      : ANDROID_FLASH_INFO_AVAILABLE_FALSE);
++    m.setU8(ANDROID_STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES,
++            ANDROID_STATISTICS_FACE_DETECT_MODE_OFF);
++    m.setI32(ANDROID_STATISTICS_INFO_MAX_FACE_COUNT, 0);
++    m.setU8(ANDROID_NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES,
++            ANDROID_NOISE_REDUCTION_MODE_FAST);
++    m.setU8(ANDROID_EDGE_AVAILABLE_EDGE_MODES, ANDROID_EDGE_MODE_FAST);
++    m.setU8(ANDROID_COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES,
++            ANDROID_COLOR_CORRECTION_ABERRATION_MODE_FAST);
++    m.setU8(ANDROID_TONEMAP_AVAILABLE_TONE_MAP_MODES, ANDROID_TONEMAP_MODE_FAST);
++    m.setU8(ANDROID_HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES, ANDROID_HOT_PIXEL_MODE_FAST);
++    m.setU8(ANDROID_SHADING_AVAILABLE_MODES, ANDROID_SHADING_MODE_FAST);
++    m.setU8(ANDROID_STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES,
++            ANDROID_STATISTICS_LENS_SHADING_MAP_MODE_OFF);
++
++    // keys the framework may ask about
++    std::vector<int32_t> reqKeys = {
++            ANDROID_CONTROL_MODE, ANDROID_CONTROL_AE_MODE, ANDROID_CONTROL_AE_TARGET_FPS_RANGE,
++            ANDROID_CONTROL_AE_EXPOSURE_COMPENSATION, ANDROID_CONTROL_AE_LOCK,
++            ANDROID_CONTROL_AE_ANTIBANDING_MODE, ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER,
++            ANDROID_CONTROL_AF_MODE, ANDROID_CONTROL_AF_TRIGGER, ANDROID_CONTROL_AF_REGIONS,
++            ANDROID_CONTROL_AWB_MODE,
++            ANDROID_CONTROL_AWB_LOCK, ANDROID_CONTROL_CAPTURE_INTENT, ANDROID_CONTROL_EFFECT_MODE,
++            ANDROID_CONTROL_SCENE_MODE, ANDROID_CONTROL_VIDEO_STABILIZATION_MODE,
++            ANDROID_FLASH_MODE, ANDROID_JPEG_ORIENTATION, ANDROID_JPEG_QUALITY,
++            ANDROID_JPEG_THUMBNAIL_QUALITY, ANDROID_JPEG_THUMBNAIL_SIZE, ANDROID_JPEG_GPS_COORDINATES,
++            ANDROID_JPEG_GPS_PROCESSING_METHOD, ANDROID_JPEG_GPS_TIMESTAMP,
++            ANDROID_LENS_FOCAL_LENGTH, ANDROID_SCALER_CROP_REGION,
++            ANDROID_STATISTICS_FACE_DETECT_MODE, ANDROID_NOISE_REDUCTION_MODE, ANDROID_EDGE_MODE,
++    };
++    std::vector<int32_t> resKeys = reqKeys;
++    resKeys.insert(resKeys.end(), {ANDROID_SENSOR_TIMESTAMP, ANDROID_CONTROL_AE_STATE,
++                                   ANDROID_CONTROL_AF_STATE, ANDROID_CONTROL_AWB_STATE,
++                                   ANDROID_FLASH_STATE, ANDROID_LENS_STATE,
++                                   ANDROID_REQUEST_PIPELINE_DEPTH});
++    m.setV(ANDROID_REQUEST_AVAILABLE_REQUEST_KEYS, reqKeys);
++    m.setV(ANDROID_REQUEST_AVAILABLE_RESULT_KEYS, resKeys);
++
++    // characteristics keys: everything we set above
++    std::vector<int32_t> charKeys;
++    camera_metadata_t* raw = m.get();
++    for (size_t i = 0; i < get_camera_metadata_entry_count(raw); i++) {
++        camera_metadata_ro_entry_t e;
++        if (get_camera_metadata_ro_entry(raw, i, &e) == 0) charKeys.push_back(e.tag);
++    }
++    charKeys.push_back(ANDROID_REQUEST_AVAILABLE_CHARACTERISTICS_KEYS);
++    m.setV(ANDROID_REQUEST_AVAILABLE_CHARACTERISTICS_KEYS, charKeys);
++
++    sort_camera_metadata(m.get());
++    si.meta = m.release();
++    ALOGI("camera %d: %zu YUV sizes (max %dx%d), %zu JPEG sizes (max %dx%d), af %d, flash %d",
++          id, si.yuvSizes.size(), si.yuvSizes.empty() ? 0 : si.yuvSizes[0].w,
++          si.yuvSizes.empty() ? 0 : si.yuvSizes[0].h, si.jpegSizes.size(), si.active.w,
++          si.active.h, si.hasAf, si.hasFlash);
++}
++
++// Probe a camera once (open HAL1, read parameters, close) and cache its static metadata.
++int ensureStaticInfo(int id) {
++    StaticInfo& si = gInfo[id];
++    if (si.valid) return 0;
++    camera_info hal1info{};
++    gHal1->get_camera_info(id, &hal1info);
++    si.facing = hal1info.facing;
++    si.orientation = hal1info.orientation;
++    camera_device_t* dev = nullptr;
++    int rc = hal1Open(id, &dev);
++    if (rc) return rc;
++    dev->ops->set_callbacks(dev, probeNotify, probeData, probeDataTs, probeRequestMemory, nullptr);
++    char* s = dev->ops->get_parameters(dev);
++    CameraParameters p{String8(s ? s : "")};
++    if (s) {
++        if (dev->ops->put_parameters)
++            dev->ops->put_parameters(dev, s);
++        else
++            free(s);
++    }
++    dev->ops->release(dev);
++    dev->common.close(&dev->common);
++    buildStaticMetadata(id, si, p);
++    si.conflicting = std::to_string(id == 0 ? 1 : 0);
++    si.conflictingList[0] = si.conflicting.c_str();
++    si.valid = true;
++    return 0;
++}
++
++// --- HAL1 preview window: our own buffers that receive the HAL1 preview frames -----------------
++class Device;
++
++struct PreviewWindow {
++    preview_stream_ops_t ops;  // must be first: HAL1 passes this pointer back
++    Device* dev;
++};
++
++struct Hal1Buffer {
++    buffer_handle_t handle = nullptr;
++    uint32_t stride = 0;
++    bool dequeued = false;
++};
++
++// --- the camera3 device ------------------------------------------------------------------------
++struct PendingRequest {
++    uint32_t frame;
++    camera_metadata_t* settings;  // owned
++    std::vector<camera3_stream_buffer_t> buffers;
++};
++
++class Device {
++  public:
++    explicit Device(int id);
++    ~Device();
++    int open(hw_device_t** out);
++
++    // camera3 ops
++    int initialize(const camera3_callback_ops_t* cb);
++    int configureStreams(camera3_stream_configuration_t* list);
++    const camera_metadata_t* defaultSettings(int type);
++    int processCaptureRequest(camera3_capture_request_t* req);
++    int flush();
++    int close();
++
++    // HAL1 preview window
++    int winDequeue(buffer_handle_t** buffer, int* stride);
++    int winEnqueue(buffer_handle_t* buffer);
++    int winCancel(buffer_handle_t* buffer);
++    int winSetCount(int count);
++    int winSetGeometry(int w, int h, int format);
++    int winSetUsage(int usage);
++    // HAL1 callbacks
++    void hal1Notify(int32_t msg, int32_t ext1, int32_t ext2);
++    void hal1Data(int32_t msg, const camera_memory_t* data, unsigned int index);
++
++    camera3_device_t base{};
++
++  private:
++    void worker();
++    void handleRequest(PendingRequest& r);
++    void applySettings(const Meta& s, bool forJpeg);
++    bool waitFrame(nsecs_t after, int* index, nsecs_t* ts);
++    int copyFrameTo(int index, camera3_stream_buffer_t& out);
++    int captureJpeg(const Meta& s, camera3_stream_buffer_t& out);
++    void startPreviewLocked();
++    void stopPreviewLocked();
++    void freeHal1Buffers();
++    void sendRequestError(uint32_t frame, std::vector<camera3_stream_buffer_t>& bufs);
++    void sendResult(uint32_t frame, const Meta& settings, nsecs_t ts,
++                    std::vector<camera3_stream_buffer_t>& bufs, bool error);
++
++    int mId;
++    StaticInfo& mInfo;
++    const camera3_callback_ops_t* mCb = nullptr;
++    camera_device_t* mHal1 = nullptr;
++    PreviewWindow mWindow{};
++    camera_metadata_t* mTemplates[CAMERA3_TEMPLATE_COUNT] = {};
++
++    // streams
++    camera3_stream_t* mJpegStream = nullptr;
++    std::vector<camera3_stream_t*> mYuvStreams;
++    Size mPreviewSize{0, 0};
++    bool mPreviewRunning = false;
++
++    // HAL1 preview buffers
++    std::mutex mFrameLock;
++    std::condition_variable mFrameCond;
++    std::vector<Hal1Buffer> mBufs;
++    int mBufCount = kHal1PreviewBuffers;
++    int mBufW = 0, mBufH = 0, mBufFormat = HAL_PIXEL_FORMAT_YCrCb_420_SP;
++    uint64_t mBufUsage = 0;
++    int mLatest = -1;          // index of the newest filled frame, held back from the HAL
++    nsecs_t mLatestTs = 0;
++    nsecs_t mDeliveredTs = 0;  // timestamp of the last frame handed to a request
++    // throughput statistics, logged once per second
++    struct {
++        int enq = 0, deqOk = 0, deqBusy = 0, served = 0;
++        nsecs_t copyNs = 0, since = 0;
++    } mStats;
++    void statsTick();
++    int mLocked = -1;          // frame being read by the worker
++
++    // JPEG
++    std::mutex mJpegLock;
++    std::condition_variable mJpegCond;
++    std::vector<uint8_t> mJpeg;
++    bool mJpegDone = false;
++
++    // AF
++    std::mutex mAfLock;
++    uint8_t mAfState = ANDROID_CONTROL_AF_STATE_INACTIVE;
++
++    // request queue
++    std::mutex mQueueLock;
++    std::condition_variable mQueueCond;
++    std::deque<PendingRequest> mQueue;
++    bool mQuit = false, mFlushing = false;
++    bool mBusy = false;  // worker is handling a request
++    std::thread mThread;
++    std::mutex mHal1Lock;  // serialises HAL1 calls
++    camera_metadata_t* mLastSettings = nullptr;
++    std::string mParamsApplied;
++};
++
++// HAL1 window trampolines
++Device* winDev(preview_stream_ops* w) { return reinterpret_cast<PreviewWindow*>(w)->dev; }
++int w_dequeue(preview_stream_ops* w, buffer_handle_t** b, int* stride) {
++    return winDev(w)->winDequeue(b, stride);
++}
++int w_enqueue(preview_stream_ops* w, buffer_handle_t* b) { return winDev(w)->winEnqueue(b); }
++int w_cancel(preview_stream_ops* w, buffer_handle_t* b) { return winDev(w)->winCancel(b); }
++int w_count(preview_stream_ops* w, int c) { return winDev(w)->winSetCount(c); }
++int w_geometry(preview_stream_ops* w, int wd, int h, int f) {
++    return winDev(w)->winSetGeometry(wd, h, f);
++}
++int w_crop(preview_stream_ops*, int, int, int, int) { return 0; }
++int w_usage(preview_stream_ops* w, int u) { return winDev(w)->winSetUsage(u); }
++int w_swap(preview_stream_ops*, int) { return 0; }
++int w_min_undequeued(const preview_stream_ops*, int* c) {
++    *c = 2;
++    return 0;
++}
++int w_lock(preview_stream_ops*, buffer_handle_t*) { return 0; }
++int w_timestamp(preview_stream_ops*, int64_t) { return 0; }
++
++// HAL1 callback trampolines
++void cb_notify(int32_t msg, int32_t e1, int32_t e2, void* user) {
++    static_cast<Device*>(user)->hal1Notify(msg, e1, e2);
++}
++void cb_data(int32_t msg, const camera_memory_t* data, unsigned int index,
++             camera_frame_metadata_t*, void* user) {
++    static_cast<Device*>(user)->hal1Data(msg, data, index);
++}
++void cb_data_ts(nsecs_t, int32_t msg, const camera_memory_t* data, unsigned int index,
++                void* user) {
++    static_cast<Device*>(user)->hal1Data(msg, data, index);
++}
++
++// HAL1 request_memory: ashmem-backed
++struct Hal1Mem {
++    camera_memory_t mem;
++    int fd;
++    size_t size;
++};
++void memRelease(camera_memory_t* m) {
++    auto* x = static_cast<Hal1Mem*>(m->handle);
++    if (m->data && m->data != MAP_FAILED) munmap(m->data, x->size);
++    if (x->fd >= 0) ::close(x->fd);
++    delete x;
++}
++camera_memory_t* cb_request_memory(int fd, size_t bufSize, unsigned int numBufs, void*) {
++    size_t size = bufSize * numBufs;
++    auto* x = new Hal1Mem{};
++    x->size = size;
++    x->fd = fd >= 0 ? dup(fd) : ashmem_create_region("camera3adapter", size);
++    if (x->fd < 0) {
++        delete x;
++        return nullptr;
++    }
++    x->mem.data = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, x->fd, 0);
++    if (x->mem.data == MAP_FAILED) {
++        ::close(x->fd);
++        delete x;
++        return nullptr;
++    }
++    x->mem.size = size;
++    x->mem.handle = x;
++    x->mem.release = memRelease;
++    return &x->mem;
++}
++
++// camera3 ops trampolines
++Device* dev3(const camera3_device* d) { return static_cast<Device*>(d->priv); }
++int op_initialize(const camera3_device* d, const camera3_callback_ops_t* cb) {
++    return dev3(d)->initialize(cb);
++}
++int op_configure(const camera3_device* d, camera3_stream_configuration_t* l) {
++    return dev3(d)->configureStreams(l);
++}
++const camera_metadata_t* op_defaults(const camera3_device* d, int type) {
++    return dev3(d)->defaultSettings(type);
++}
++int op_process(const camera3_device* d, camera3_capture_request_t* r) {
++    return dev3(d)->processCaptureRequest(r);
++}
++void op_dump(const camera3_device*, int) {}
++int op_flush(const camera3_device* d) { return dev3(d)->flush(); }
++int op_close(hw_device_t* d) {
++    auto* cam = reinterpret_cast<camera3_device_t*>(d);
++    Device* dv = static_cast<Device*>(cam->priv);
++    int rc = dv->close();
++    delete dv;
++    return rc;
++}
++
++camera3_device_ops_t gOps = {
++        .initialize = op_initialize,
++        .configure_streams = op_configure,
++        .register_stream_buffers = nullptr,
++        .construct_default_request_settings = op_defaults,
++        .process_capture_request = op_process,
++        .get_metadata_vendor_tag_ops = nullptr,
++        .dump = op_dump,
++        .flush = op_flush,
++        .signal_stream_flush = nullptr,
++        .is_reconfiguration_required = nullptr,
++        .reserved = {nullptr},
++};
++
++Device::Device(int id) : mId(id), mInfo(gInfo[id]) {
++    base.common.tag = HARDWARE_DEVICE_TAG;
++    base.common.version = CAMERA_DEVICE_API_VERSION_3_2;
++    base.common.module = &gHal1->common;  // replaced in open()
++    base.common.close = op_close;
++    base.ops = &gOps;
++    base.priv = this;
++    mWindow.dev = this;
++    auto& o = mWindow.ops;
++    o.dequeue_buffer = w_dequeue;
++    o.enqueue_buffer = w_enqueue;
++    o.cancel_buffer = w_cancel;
++    o.set_buffer_count = w_count;
++    o.set_buffers_geometry = w_geometry;
++    o.set_crop = w_crop;
++    o.set_usage = w_usage;
++    o.set_swap_interval = w_swap;
++    o.get_min_undequeued_buffer_count = w_min_undequeued;
++    o.lock_buffer = w_lock;
++    o.set_timestamp = w_timestamp;
++}
++
++Device::~Device() {
++    for (auto& t : mTemplates)
++        if (t) free_camera_metadata(t);
++    if (mLastSettings) free_camera_metadata(mLastSettings);
++}
++
++int Device::open(hw_device_t** out) {
++    int rc = hal1Open(mId, &mHal1);
++    if (rc) return rc;
++    mHal1->ops->set_callbacks(mHal1, cb_notify, cb_data, cb_data_ts, cb_request_memory, this);
++    mHal1->ops->enable_msg_type(mHal1, CAMERA_MSG_FOCUS | CAMERA_MSG_SHUTTER |
++                                               CAMERA_MSG_COMPRESSED_IMAGE | CAMERA_MSG_ERROR);
++    mThread = std::thread(&Device::worker, this);
++    *out = &base.common;
++    ALOGI("camera %d opened", mId);
++    return 0;
++}
++
++int Device::initialize(const camera3_callback_ops_t* cb) {
++    mCb = cb;
++    return 0;
++}
++
++int Device::configureStreams(camera3_stream_configuration_t* list) {
++    ALOGI("camera %d configureStreams (%u streams)", mId, list ? list->num_streams : 0);
++    if (!list || list->num_streams == 0) return -EINVAL;
++    camera3_stream_t* jpeg = nullptr;
++    std::vector<camera3_stream_t*> yuv;
++    for (uint32_t i = 0; i < list->num_streams; i++) {
++        camera3_stream_t* s = list->streams[i];
++        if (s->stream_type != CAMERA3_STREAM_OUTPUT) {
++            ALOGE("only output streams are supported");
++            return -EINVAL;
++        }
++        if (s->format == HAL_PIXEL_FORMAT_BLOB) {
++            if (jpeg) return -EINVAL;
++            jpeg = s;
++        } else if (s->format == HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED ||
++                   s->format == HAL_PIXEL_FORMAT_YCbCr_420_888) {
++            yuv.push_back(s);
++        } else {
++            ALOGE("unsupported stream format 0x%x", s->format);
++            return -EINVAL;
++        }
++    }
++    if (yuv.size() > 2) return -EINVAL;
++
++    // stop HAL1 while reconfiguring
++    {
++        std::lock_guard<std::mutex> l(mHal1Lock);
++        stopPreviewLocked();
++    }
++    // HAL1 preview size: the largest YUV stream, matched to a supported preview size
++    Size want{640, 480};
++    for (auto* s : yuv)
++        if ((int64_t)s->width * s->height > (int64_t)want.w * want.h || want.w == 640)
++            want = {int32_t(s->width), int32_t(s->height)};
++    // HAL1 preview size: exact match, else the smallest size with the same aspect ratio that
++    // covers the request, else the smallest covering size of any aspect (copyFrameTo crops to the
++    // output aspect, so nothing is ever squeezed)
++    auto aspect = [](const Size& s) { return double(s.w) / s.h; };
++    auto pick = [&](bool sameAspect) -> const Size* {
++        const Size* b = nullptr;
++        for (auto& c : mInfo.yuvSizes) {
++            if (c.w < want.w || c.h < want.h) continue;
++            if (sameAspect && fabs(aspect(c) - aspect(want)) > 0.02) continue;
++            if (!b || (int64_t)c.w * c.h < (int64_t)b->w * b->h) b = &c;
++        }
++        return b;
++    };
++    const Size* best = nullptr;
++    for (auto& c : mInfo.yuvSizes)
++        if (c.w == want.w && c.h == want.h) best = &c;
++    if (!best) best = pick(true);
++    if (!best) best = pick(false);
++    mPreviewSize = best ? *best : (mInfo.yuvSizes.empty() ? Size{640, 480} : mInfo.yuvSizes[0]);
++
++    for (auto* s : yuv) {
++        // producer usage: without HW_CAMERA_WRITE msm8974's gralloc can't resolve
++        // IMPLEMENTATION_DEFINED and every dequeue fails ("Failed to allocate ... format 34");
++        // SW_WRITE because we fill the buffers with the CPU
++        s->usage = GRALLOC_USAGE_HW_CAMERA_WRITE | GRALLOC_USAGE_SW_WRITE_OFTEN;
++        s->max_buffers = 4;
++    }
++    if (jpeg) {
++        jpeg->usage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
++        jpeg->max_buffers = 2;
++    }
++    mJpegStream = jpeg;
++    mYuvStreams = yuv;
++
++    std::lock_guard<std::mutex> l(mHal1Lock);
++    CameraParameters p{String8("")};
++    char* cur = mHal1->ops->get_parameters(mHal1);
++    p.unflatten(String8(cur ? cur : ""));
++    if (cur) {
++        if (mHal1->ops->put_parameters)
++            mHal1->ops->put_parameters(mHal1, cur);
++        else
++            free(cur);
++    }
++    p.setPreviewSize(mPreviewSize.w, mPreviewSize.h);
++    p.setPreviewFormat(CameraParameters::PIXEL_FORMAT_YUV420SP);
++    if (jpeg) p.setPictureSize(jpeg->width, jpeg->height);
++    bool video = false;
++    for (auto* s : yuv)
++        if (s->usage & GRALLOC_USAGE_HW_VIDEO_ENCODER) video = true;
++    p.set(CameraParameters::KEY_RECORDING_HINT,
++          video ? CameraParameters::TRUE : CameraParameters::FALSE);
++    int rc = mHal1->ops->set_parameters(mHal1, p.flatten().c_str());
++    if (rc) ALOGW("set_parameters at configure: %d", rc);
++    mParamsApplied.clear();
++    ALOGI("camera %d configured: %zu YUV streams, jpeg %s %dx%d, HAL1 preview %dx%d%s", mId,
++          yuv.size(), jpeg ? "yes" : "no", jpeg ? jpeg->width : 0, jpeg ? jpeg->height : 0,
++          mPreviewSize.w, mPreviewSize.h, video ? " (video)" : "");
++    return 0;
++}
++
++const camera_metadata_t* Device::defaultSettings(int type) {
++    if (type < 1 || type >= CAMERA3_TEMPLATE_COUNT) return nullptr;
++    if (type == CAMERA3_TEMPLATE_MANUAL) return nullptr;
++    if (mTemplates[type]) return mTemplates[type];
++    Meta m(64, 2048);
++    uint8_t intent = ANDROID_CONTROL_CAPTURE_INTENT_PREVIEW;
++    uint8_t af = mInfo.hasAf ? ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE : ANDROID_CONTROL_AF_MODE_OFF;
++    switch (type) {
++        case CAMERA3_TEMPLATE_STILL_CAPTURE:
++            intent = ANDROID_CONTROL_CAPTURE_INTENT_STILL_CAPTURE;
++            break;
++        case CAMERA3_TEMPLATE_VIDEO_RECORD:
++            intent = ANDROID_CONTROL_CAPTURE_INTENT_VIDEO_RECORD;
++            if (mInfo.hasAf) af = ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO;
++            break;
++        case CAMERA3_TEMPLATE_VIDEO_SNAPSHOT:
++            intent = ANDROID_CONTROL_CAPTURE_INTENT_VIDEO_SNAPSHOT;
++            if (mInfo.hasAf) af = ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO;
++            break;
++        case CAMERA3_TEMPLATE_ZERO_SHUTTER_LAG:
++            intent = ANDROID_CONTROL_CAPTURE_INTENT_ZERO_SHUTTER_LAG;
++            break;
++    }
++    // AF mode must be one we advertise
++    bool afOk = false;
++    for (auto a : mInfo.afModes) afOk |= a == af;
++    if (!afOk) af = ANDROID_CONTROL_AF_MODE_OFF;
++    m.setU8(ANDROID_CONTROL_CAPTURE_INTENT, intent);
++    m.setU8(ANDROID_CONTROL_MODE, ANDROID_CONTROL_MODE_AUTO);
++    m.setU8(ANDROID_CONTROL_AE_MODE, ANDROID_CONTROL_AE_MODE_ON);
++    auto fps = mInfo.fps.back();
++    if (type == CAMERA3_TEMPLATE_PREVIEW || type == CAMERA3_TEMPLATE_STILL_CAPTURE ||
++        type == CAMERA3_TEMPLATE_ZERO_SHUTTER_LAG) {
++        // variable frame rate for stills/preview: the widest range ending at 30
++        for (auto& r : mInfo.fps)
++            if (r.second == 30 && r.first < fps.first) fps = r;
++    }
++    int32_t range[2] = {fps.first, fps.second};
++    m.set(ANDROID_CONTROL_AE_TARGET_FPS_RANGE, range, 2);
++    m.setI32(ANDROID_CONTROL_AE_EXPOSURE_COMPENSATION, 0);
++    m.setU8(ANDROID_CONTROL_AE_LOCK, ANDROID_CONTROL_AE_LOCK_OFF);
++    m.setU8(ANDROID_CONTROL_AE_ANTIBANDING_MODE, ANDROID_CONTROL_AE_ANTIBANDING_MODE_AUTO);
++    m.setU8(ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER, ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_IDLE);
++    m.setU8(ANDROID_CONTROL_AF_MODE, af);
++    m.setU8(ANDROID_CONTROL_AF_TRIGGER, ANDROID_CONTROL_AF_TRIGGER_IDLE);
++    m.setU8(ANDROID_CONTROL_AWB_MODE, ANDROID_CONTROL_AWB_MODE_AUTO);
++    m.setU8(ANDROID_CONTROL_AWB_LOCK, ANDROID_CONTROL_AWB_LOCK_OFF);
++    m.setU8(ANDROID_CONTROL_EFFECT_MODE, ANDROID_CONTROL_EFFECT_MODE_OFF);
++    m.setU8(ANDROID_CONTROL_SCENE_MODE, ANDROID_CONTROL_SCENE_MODE_DISABLED);
++    m.setU8(ANDROID_CONTROL_VIDEO_STABILIZATION_MODE, ANDROID_CONTROL_VIDEO_STABILIZATION_MODE_OFF);
++    m.setU8(ANDROID_FLASH_MODE, ANDROID_FLASH_MODE_OFF);
++    m.setU8(ANDROID_JPEG_QUALITY, 95);
++    m.setU8(ANDROID_JPEG_THUMBNAIL_QUALITY, 85);
++    int32_t thumb[2] = {160, 120};
++    m.set(ANDROID_JPEG_THUMBNAIL_SIZE, thumb, 2);
++    m.setI32(ANDROID_JPEG_ORIENTATION, 0);
++    m.setF(ANDROID_LENS_FOCAL_LENGTH, mInfo.focal);
++    int32_t crop[4] = {0, 0, mInfo.active.w, mInfo.active.h};
++    m.set(ANDROID_SCALER_CROP_REGION, crop, 4);
++    m.setU8(ANDROID_STATISTICS_FACE_DETECT_MODE, ANDROID_STATISTICS_FACE_DETECT_MODE_OFF);
++    m.setU8(ANDROID_NOISE_REDUCTION_MODE, ANDROID_NOISE_REDUCTION_MODE_FAST);
++    m.setU8(ANDROID_EDGE_MODE, ANDROID_EDGE_MODE_FAST);
++    sort_camera_metadata(m.get());
++    mTemplates[type] = m.release();
++    return mTemplates[type];
++}
++
++int Device::processCaptureRequest(camera3_capture_request_t* req) {
++    if (!req || req->num_output_buffers == 0 || req->input_buffer) return -EINVAL;
++    PendingRequest r;
++    r.frame = req->frame_number;
++    if (req->settings) {
++        r.settings = clone_camera_metadata(req->settings);
++    } else {
++        std::lock_guard<std::mutex> l(mQueueLock);
++        if (!mLastSettings) return -EINVAL;  // the first request must carry settings
++        r.settings = clone_camera_metadata(mLastSettings);
++    }
++    r.buffers.assign(req->output_buffers, req->output_buffers + req->num_output_buffers);
++    std::unique_lock<std::mutex> l(mQueueLock);
++    if (mLastSettings) free_camera_metadata(mLastSettings);
++    mLastSettings = clone_camera_metadata(r.settings);
++    // back-pressure: keep the pipeline at most 4 deep
++    mQueueCond.wait(l, [&] { return mQueue.size() < 4 || mQuit; });
++    mQueue.push_back(std::move(r));
++    mQueueCond.notify_all();
++    return 0;
++}
++
++void Device::worker() {
++    pthread_setname_np(pthread_self(), "Camera3Adapter");
++    for (;;) {
++        PendingRequest r;
++        {
++            std::unique_lock<std::mutex> l(mQueueLock);
++            mQueueCond.wait(l, [&] { return !mQueue.empty() || mQuit; });
++            if (mQuit && mQueue.empty()) return;
++            r = std::move(mQueue.front());
++            mQueue.pop_front();
++            mBusy = true;
++            mQueueCond.notify_all();
++        }
++        handleRequest(r);
++        free_camera_metadata(r.settings);
++        {
++            std::lock_guard<std::mutex> l(mQueueLock);
++            mBusy = false;
++            mQueueCond.notify_all();
++        }
++    }
++}
++
++void Device::applySettings(const Meta& s, bool forJpeg) {
++    CameraParameters p{String8("")};
++    char* cur = mHal1->ops->get_parameters(mHal1);
++    p.unflatten(String8(cur ? cur : ""));
++    if (cur) {
++        if (mHal1->ops->put_parameters)
++            mHal1->ops->put_parameters(mHal1, cur);
++        else
++            free(cur);
++    }
++    uint8_t u8;
++    int32_t i32[2];
++    if (s.getU8(ANDROID_CONTROL_AF_MODE, &u8) && mInfo.hasAf) {
++        const char* f = CameraParameters::FOCUS_MODE_AUTO;
++        switch (u8) {
++            case ANDROID_CONTROL_AF_MODE_OFF: f = CameraParameters::FOCUS_MODE_INFINITY; break;
++            case ANDROID_CONTROL_AF_MODE_MACRO: f = CameraParameters::FOCUS_MODE_MACRO; break;
++            case ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE:
++                f = CameraParameters::FOCUS_MODE_CONTINUOUS_PICTURE;
++                break;
++            case ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO:
++                f = CameraParameters::FOCUS_MODE_CONTINUOUS_VIDEO;
++                break;
++        }
++        p.set(CameraParameters::KEY_FOCUS_MODE, f);
++    }
++    if (mInfo.hasFlash) {
++        const char* f = CameraParameters::FLASH_MODE_OFF;
++        uint8_t ae = ANDROID_CONTROL_AE_MODE_ON, fm = ANDROID_FLASH_MODE_OFF;
++        s.getU8(ANDROID_CONTROL_AE_MODE, &ae);
++        s.getU8(ANDROID_FLASH_MODE, &fm);
++        if (fm == ANDROID_FLASH_MODE_TORCH)
++            f = CameraParameters::FLASH_MODE_TORCH;
++        else if (ae == ANDROID_CONTROL_AE_MODE_ON_AUTO_FLASH)
++            f = CameraParameters::FLASH_MODE_AUTO;
++        else if (ae == ANDROID_CONTROL_AE_MODE_ON_ALWAYS_FLASH || fm == ANDROID_FLASH_MODE_SINGLE)
++            f = forJpeg ? CameraParameters::FLASH_MODE_ON : CameraParameters::FLASH_MODE_OFF;
++        p.set(CameraParameters::KEY_FLASH_MODE, f);
++    }
++    if (s.getI32(ANDROID_CONTROL_AE_EXPOSURE_COMPENSATION, i32))
++        p.set(CameraParameters::KEY_EXPOSURE_COMPENSATION, i32[0]);
++    if (s.getI32(ANDROID_CONTROL_AE_TARGET_FPS_RANGE, i32, 2)) {
++        char r[32];
++        snprintf(r, sizeof(r), "%d,%d", i32[0] * 1000, i32[1] * 1000);
++        p.set(CameraParameters::KEY_PREVIEW_FPS_RANGE, r);
++    }
++    // zoom: crop region -> the largest HAL1 zoom step not beyond it
++    int32_t crop[4] = {0, 0, mInfo.active.w, mInfo.active.h};
++    if (!s.getI32(ANDROID_SCALER_CROP_REGION, crop, 4) || crop[2] <= 0 || crop[3] <= 0) {
++        crop[0] = crop[1] = 0;
++        crop[2] = mInfo.active.w;
++        crop[3] = mInfo.active.h;
++    }
++    // tap to focus: AF region (active-array coordinates) -> HAL1 focus-areas, which are
++    // -1000..1000 relative to the current field of view (i.e. the crop region)
++    if (mInfo.maxFocusAreas > 0) {
++        int32_t r[5];
++        std::string area = "(0,0,0,0,0)";
++        if (s.getI32(ANDROID_CONTROL_AF_REGIONS, r, 5) && r[4] > 0 && r[2] > r[0] && r[3] > r[1]) {
++            auto mapc = [](int32_t v, int32_t o, int32_t len) {
++                int x = int(llround((double(v - o) / len) * 2000.0 - 1000.0));
++                return std::min(1000, std::max(-1000, x));
++            };
++            int l = mapc(r[0], crop[0], crop[2]), t = mapc(r[1], crop[1], crop[3]);
++            int rr = mapc(r[2], crop[0], crop[2]), b = mapc(r[3], crop[1], crop[3]);
++            if (rr > l && b > t) {
++                char buf[64];
++                snprintf(buf, sizeof(buf), "(%d,%d,%d,%d,%d)", l, t, rr, b,
++                         std::min(1000, std::max(1, int(r[4]))));
++                area = buf;
++            }
++        }
++        p.set(CameraParameters::KEY_FOCUS_AREAS, area.c_str());
++    }
++    if (mInfo.zoomRatios.size() > 1) {
++        float want = float(mInfo.active.w) / crop[2];
++        int idx = 0;
++        for (int i = 0; i < int(mInfo.zoomRatios.size()); i++)
++            if (mInfo.zoomRatios[i] / 100.0f <= want + 0.005f) idx = i;
++        p.set(CameraParameters::KEY_ZOOM, idx);
++    }
++    if (forJpeg) {
++        if (s.getU8(ANDROID_JPEG_QUALITY, &u8)) p.set(CameraParameters::KEY_JPEG_QUALITY, u8);
++        if (s.getU8(ANDROID_JPEG_THUMBNAIL_QUALITY, &u8))
++            p.set(CameraParameters::KEY_JPEG_THUMBNAIL_QUALITY, u8);
++        if (s.getI32(ANDROID_JPEG_THUMBNAIL_SIZE, i32, 2)) {
++            p.set(CameraParameters::KEY_JPEG_THUMBNAIL_WIDTH, i32[0]);
++            p.set(CameraParameters::KEY_JPEG_THUMBNAIL_HEIGHT, i32[1]);
++        }
++        if (s.getI32(ANDROID_JPEG_ORIENTATION, i32))
++            p.set(CameraParameters::KEY_ROTATION, i32[0]);
++    }
++    String8 flat = p.flatten();
++    if (mParamsApplied == flat.c_str()) return;  // unchanged: don't disturb HAL1
++    int rc = mHal1->ops->set_parameters(mHal1, flat.c_str());
++    if (rc) {
++        // HAL1 rejects the whole set if one value is invalid: apply the keys we manage one by
++        // one on top of the HAL's current parameters, and skip (and log) the ones it refuses
++        static const char* kKeys[] = {
++                CameraParameters::KEY_FOCUS_MODE, CameraParameters::KEY_FLASH_MODE,
++                CameraParameters::KEY_EXPOSURE_COMPENSATION, CameraParameters::KEY_PREVIEW_FPS_RANGE,
++                CameraParameters::KEY_JPEG_QUALITY, CameraParameters::KEY_JPEG_THUMBNAIL_QUALITY,
++                CameraParameters::KEY_JPEG_THUMBNAIL_WIDTH, CameraParameters::KEY_JPEG_THUMBNAIL_HEIGHT,
++                CameraParameters::KEY_ROTATION, CameraParameters::KEY_ZOOM,
++                CameraParameters::KEY_FOCUS_AREAS,
++        };
++        for (const char* k : kKeys) {
++            const char* v = p.get(k);
++            if (!v) continue;
++            char* cur2 = mHal1->ops->get_parameters(mHal1);
++            CameraParameters q{String8(cur2 ? cur2 : "")};
++            if (cur2) {
++                if (mHal1->ops->put_parameters)
++                    mHal1->ops->put_parameters(mHal1, cur2);
++                else
++                    free(cur2);
++            }
++            const char* have = q.get(k);
++            if (have && !strcmp(have, v)) continue;
++            q.set(k, v);
++            if (mHal1->ops->set_parameters(mHal1, q.flatten().c_str()))
++                ALOGW("HAL1 rejects %s=%s (keeping %s)", k, v, have ? have : "unset");
++        }
++    }
++    mParamsApplied = flat.c_str();
++}
++
++void Device::startPreviewLocked() {
++    if (mPreviewRunning) return;
++    mHal1->ops->set_preview_window(mHal1, &mWindow.ops);
++    int rc = mHal1->ops->start_preview(mHal1);
++    if (rc) {
++        ALOGE("start_preview: %d", rc);
++        return;
++    }
++    mPreviewRunning = true;
++}
++
++void Device::stopPreviewLocked() {
++    if (!mPreviewRunning) return;
++    mHal1->ops->stop_preview(mHal1);
++    mHal1->ops->set_preview_window(mHal1, nullptr);
++    mPreviewRunning = false;
++    std::lock_guard<std::mutex> l(mFrameLock);
++    mLatest = -1;
++    freeHal1Buffers();
++}
++
++bool Device::waitFrame(nsecs_t after, int* index, nsecs_t* ts) {
++    std::unique_lock<std::mutex> l(mFrameLock);
++    // every request gets a frame no other request got: timestamps must strictly increase
++    // (the camera service rejects repeats, which breaks draining and camera switches)
++    bool ok = mFrameCond.wait_for(l, std::chrono::nanoseconds(kFrameTimeout), [&] {
++        return (mLatest >= 0 && mLatestTs > mDeliveredTs && mLatestTs > after) || mFlushing;
++    });
++    if (!ok || mFlushing || mLatest < 0) return false;
++    *index = mLatest;
++    *ts = mLatestTs;
++    mDeliveredTs = mLatestTs;
++    mLocked = mLatest;  // keep it from the HAL while we copy
++    return true;
++}
++
++// NV21 preview frame -> any YUV 4:2:0 output (NV12/NV21/I420 via lockYCbCr), scaled if needed
++int Device::copyFrameTo(int index, camera3_stream_buffer_t& out) {
++    Hal1Buffer& src = mBufs[index];
++    GraphicBufferMapper& mapper = GraphicBufferMapper::get();
++    // HAL1 fills NV21 (YCrCb_420_SP). Take the plane layout from gralloc; fall back to a plain
++    // lock with luma stride = buffer stride and chroma right after the luma plane.
++    const uint8_t *sy = nullptr, *svu = nullptr;
++    int sStride = 0, sCStride = 0;
++    android_ycbcr sycc{};
++    if (mapper.lockYCbCr(src.handle, GRALLOC_USAGE_SW_READ_OFTEN, Rect(mBufW, mBufH), &sycc) == 0 &&
++        sycc.y) {
++        sy = static_cast<const uint8_t*>(sycc.y);
++        svu = static_cast<const uint8_t*>(sycc.cr);  // NV21: V first, then U interleaved
++        sStride = int(sycc.ystride);
++        sCStride = int(sycc.cstride);
++    } else {
++        void* sp = nullptr;
++        if (mapper.lock(src.handle, GRALLOC_USAGE_SW_READ_OFTEN, Rect(mBufW, mBufH), &sp) || !sp)
++            return -EIO;
++        sStride = src.stride ? int(src.stride) : mBufW;
++        sCStride = sStride;
++        sy = static_cast<const uint8_t*>(sp);
++        svu = sy + size_t(sStride) * mBufH;
++    }
++
++    buffer_handle_t dh = *out.buffer;
++    const int dw = out.stream->width, dh_ = out.stream->height;
++    android_ycbcr d{};
++    int rc = mapper.lockYCbCr(dh, GRALLOC_USAGE_SW_WRITE_OFTEN, Rect(dw, dh_), &d);
++    if (rc || !d.y) {
++        mapper.unlock(src.handle);
++        return -EIO;
++    }
++    // to I420 at source size, scale, then write planes in the destination layout
++    std::vector<uint8_t> tmp;
++    const int cw = (mBufW + 1) / 2, ch = (mBufH + 1) / 2;
++    tmp.resize(size_t(mBufW) * mBufH + 2 * size_t(cw) * ch);
++    uint8_t *ty = tmp.data(), *tu = ty + mBufW * mBufH, *tv = tu + cw * ch;
++    libyuv::NV21ToI420(sy, sStride, svu, sCStride, ty, mBufW, tu, cw, tv, cw, mBufW, mBufH);
++    std::vector<uint8_t> scaled;
++    const uint8_t *py = ty, *pu = tu, *pv = tv;
++    int pyStride = mBufW, pcStride = cw;
++    const int dcw = (dw + 1) / 2, dch = (dh_ + 1) / 2;
++    if (dw != mBufW || dh_ != mBufH) {
++        // centre-crop the source to the output's aspect ratio, then scale (never squeeze)
++        int cropW = mBufW, cropH = mBufH;
++        if (int64_t(mBufW) * dh_ > int64_t(dw) * mBufH)
++            cropW = int(int64_t(mBufH) * dw / dh_) & ~1;
++        else
++            cropH = int(int64_t(mBufW) * dh_ / dw) & ~1;
++        const int x0 = ((mBufW - cropW) / 2) & ~1, y0 = ((mBufH - cropH) / 2) & ~1;
++        const uint8_t* cy = ty + y0 * mBufW + x0;
++        const uint8_t* cu = tu + (y0 / 2) * cw + x0 / 2;
++        const uint8_t* cv = tv + (y0 / 2) * cw + x0 / 2;
++        scaled.resize(size_t(dw) * dh_ + 2 * size_t(dcw) * dch);
++        uint8_t *oy = scaled.data(), *ou = oy + dw * dh_, *ov = ou + dcw * dch;
++        libyuv::I420Scale(cy, mBufW, cu, cw, cv, cw, cropW, cropH, oy, dw, ou, dcw, ov, dcw, dw,
++                          dh_, libyuv::kFilterBilinear);
++        py = oy, pu = ou, pv = ov;
++        pyStride = dw, pcStride = dcw;
++    }
++    uint8_t* dy = static_cast<uint8_t*>(d.y);
++    for (int y = 0; y < dh_; y++) memcpy(dy + y * d.ystride, py + y * pyStride, dw);
++    uint8_t* dcb = static_cast<uint8_t*>(d.cb);
++    uint8_t* dcr = static_cast<uint8_t*>(d.cr);
++    for (int y = 0; y < dch; y++) {
++        const uint8_t* su = pu + y * pcStride;
++        const uint8_t* sv = pv + y * pcStride;
++        uint8_t* ou = dcb + y * d.cstride;
++        uint8_t* ov = dcr + y * d.cstride;
++        if (d.chroma_step == 1) {
++            memcpy(ou, su, dcw);
++            memcpy(ov, sv, dcw);
++        } else {
++            for (int x = 0; x < dcw; x++) {
++                ou[x * d.chroma_step] = su[x];
++                ov[x * d.chroma_step] = sv[x];
++            }
++        }
++    }
++    mapper.unlock(dh);
++    mapper.unlock(src.handle);
++    return 0;
++}
++
++int Device::captureJpeg(const Meta& s, camera3_stream_buffer_t& out) {
++    {
++        std::lock_guard<std::mutex> l(mJpegLock);
++        mJpeg.clear();
++        mJpegDone = false;
++    }
++    {
++        std::lock_guard<std::mutex> l(mHal1Lock);
++        applySettings(s, true);
++        int rc = mHal1->ops->take_picture(mHal1);
++        if (rc) {
++            ALOGE("take_picture: %d", rc);
++            return -EIO;
++        }
++    }
++    bool ok;
++    {
++        std::unique_lock<std::mutex> l(mJpegLock);
++        ok = mJpegCond.wait_for(l, std::chrono::nanoseconds(kJpegTimeout),
++                                [&] { return mJpegDone || mFlushing; });
++    }
++    // HAL1 stops preview for the picture: restart it
++    {
++        std::lock_guard<std::mutex> l(mHal1Lock);
++        mPreviewRunning = false;
++        {
++            std::lock_guard<std::mutex> fl(mFrameLock);
++            mLatest = -1;
++        }
++        applySettings(s, false);
++        startPreviewLocked();
++    }
++    if (!ok || mJpeg.empty()) {
++        ALOGE("no JPEG from HAL1");
++        return -EIO;
++    }
++    buffer_handle_t h = *out.buffer;
++    GraphicBufferMapper& mapper = GraphicBufferMapper::get();
++    // BLOB buffers are width x 1 bytes
++    int32_t bufSize = out.stream->width;
++    if (bufSize <= 0 || bufSize < mInfo.jpegMaxSize) bufSize = mInfo.jpegMaxSize;
++    void* p = nullptr;
++    if (mapper.lock(h, GRALLOC_USAGE_SW_WRITE_OFTEN, Rect(bufSize, 1), &p) || !p) return -EIO;
++    size_t room = bufSize - sizeof(camera3_jpeg_blob_t);
++    size_t n = std::min(mJpeg.size(), room);
++    if (n < mJpeg.size()) ALOGE("JPEG truncated: %zu > %zu", mJpeg.size(), room);
++    memcpy(p, mJpeg.data(), n);
++    camera3_jpeg_blob_t blob{CAMERA3_JPEG_BLOB_ID, uint32_t(n)};
++    memcpy(static_cast<uint8_t*>(p) + bufSize - sizeof(blob), &blob, sizeof(blob));
++    mapper.unlock(h);
++    ALOGI("JPEG %zu bytes", n);
++    return 0;
++}
++
++// logs steps of the request path that take suspiciously long (no ptrace on this kernel)
++struct StepTimer {
++    const char* what;
++    uint32_t frame;
++    nsecs_t t0 = systemTime(SYSTEM_TIME_MONOTONIC);
++    ~StepTimer() {
++        nsecs_t d = systemTime(SYSTEM_TIME_MONOTONIC) - t0;
++        if (d > ms2ns(200)) ALOGW("frame %u: %s took %lld ms", frame, what, (long long)ns2ms(d));
++    }
++};
++
++void Device::handleRequest(PendingRequest& r) {
++    Meta s(clone_camera_metadata(r.settings));
++    bool wantsJpeg = false;
++    for (auto& b : r.buffers) wantsJpeg |= b.stream->format == HAL_PIXEL_FORMAT_BLOB;
++
++    if (mFlushing) {
++        sendRequestError(r.frame, r.buffers);
++        return;
++    }
++    {
++        StepTimer st{"settings+preview+AF", r.frame};
++        std::lock_guard<std::mutex> l(mHal1Lock);
++        applySettings(s, false);
++        startPreviewLocked();
++        // AF trigger
++        uint8_t trig = ANDROID_CONTROL_AF_TRIGGER_IDLE;
++        if (s.getU8(ANDROID_CONTROL_AF_TRIGGER, &trig) && mInfo.hasAf) {
++            if (trig == ANDROID_CONTROL_AF_TRIGGER_START) {
++                {
++                    std::lock_guard<std::mutex> al(mAfLock);
++                    mAfState = ANDROID_CONTROL_AF_STATE_ACTIVE_SCAN;
++                }
++                mHal1->ops->auto_focus(mHal1);
++            } else if (trig == ANDROID_CONTROL_AF_TRIGGER_CANCEL) {
++                mHal1->ops->cancel_auto_focus(mHal1);
++                std::lock_guard<std::mutex> al(mAfLock);
++                mAfState = ANDROID_CONTROL_AF_STATE_INACTIVE;
++            }
++        }
++    }
++    // wait for a frame newer than the request
++    nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
++    int idx = -1;
++    nsecs_t ts = now;
++    bool haveFrame;
++    {
++        StepTimer st{"waitFrame", r.frame};
++        haveFrame = !mYuvStreams.empty() ? waitFrame(now - ms2ns(40), &idx, &ts) : false;
++    }
++    if (mCb) {
++        camera3_notify_msg_t msg{};
++        msg.type = CAMERA3_MSG_SHUTTER;
++        msg.message.shutter.frame_number = r.frame;
++        msg.message.shutter.timestamp = ts;
++        mCb->notify(mCb, &msg);
++    }
++    bool error = false;
++    for (auto& b : r.buffers) {
++        if (b.acquire_fence >= 0) {
++            sync_wait(b.acquire_fence, 1000);
++            ::close(b.acquire_fence);
++            b.acquire_fence = -1;
++        }
++        int rc;
++        if (b.stream->format == HAL_PIXEL_FORMAT_BLOB)
++            rc = captureJpeg(s, b);
++        else {
++            nsecs_t t0 = systemTime(SYSTEM_TIME_MONOTONIC);
++            rc = haveFrame ? copyFrameTo(idx, b) : -ETIMEDOUT;
++            std::lock_guard<std::mutex> sl(mFrameLock);
++            mStats.copyNs += systemTime(SYSTEM_TIME_MONOTONIC) - t0;
++            mStats.served++;
++        }
++        b.status = rc ? CAMERA3_BUFFER_STATUS_ERROR : CAMERA3_BUFFER_STATUS_OK;
++        b.release_fence = -1;
++        if (rc) {
++            error = true;
++            ALOGW("frame %u: buffer for stream %dx%d fmt 0x%x failed: %d", r.frame,
++                  b.stream->width, b.stream->height, b.stream->format, rc);
++        }
++    }
++    if (haveFrame) {
++        std::lock_guard<std::mutex> l(mFrameLock);
++        mLocked = -1;
++    }
++    (void)wantsJpeg;
++    StepTimer st{"sendResult", r.frame};
++    sendResult(r.frame, s, ts, r.buffers, error);
++}
++
++// A request dropped by flush: HAL3 contract is ERROR_REQUEST plus every buffer returned with
++// status ERROR and its acquire fence handed back as the release fence (no shutter, no metadata).
++// Anything else leaves the request open and the framework's drain times out.
++void Device::sendRequestError(uint32_t frame, std::vector<camera3_stream_buffer_t>& bufs) {
++    if (!mCb) return;
++    camera3_notify_msg_t msg{};
++    msg.type = CAMERA3_MSG_ERROR;
++    msg.message.error.frame_number = frame;
++    msg.message.error.error_stream = nullptr;
++    msg.message.error.error_code = CAMERA3_MSG_ERROR_REQUEST;
++    mCb->notify(mCb, &msg);
++    for (auto& b : bufs) {
++        b.status = CAMERA3_BUFFER_STATUS_ERROR;
++        b.release_fence = b.acquire_fence;
++        b.acquire_fence = -1;
++    }
++    camera3_capture_result_t result{};
++    result.frame_number = frame;
++    result.result = nullptr;
++    result.num_output_buffers = bufs.size();
++    result.output_buffers = bufs.data();
++    result.partial_result = 0;
++    mCb->process_capture_result(mCb, &result);
++}
++
++void Device::sendResult(uint32_t frame, const Meta& settings, nsecs_t ts,
++                        std::vector<camera3_stream_buffer_t>& bufs, bool error) {
++    if (!mCb) return;
++    if (error) {
++        for (auto& b : bufs) {
++            if (b.status != CAMERA3_BUFFER_STATUS_OK) {
++                camera3_notify_msg_t msg{};
++                msg.type = CAMERA3_MSG_ERROR;
++                msg.message.error.frame_number = frame;
++                msg.message.error.error_stream = b.stream;
++                msg.message.error.error_code = CAMERA3_MSG_ERROR_BUFFER;
++                mCb->notify(mCb, &msg);
++            }
++        }
++    }
++    Meta res(get_camera_metadata_entry_count(settings.get()) + 16,
++             get_camera_metadata_data_count(settings.get()) + 512);
++    append_camera_metadata(res.get(), settings.get());
++    res.setI64(ANDROID_SENSOR_TIMESTAMP, ts);
++    uint8_t afMode = ANDROID_CONTROL_AF_MODE_OFF;
++    settings.getU8(ANDROID_CONTROL_AF_MODE, &afMode);
++    uint8_t afState;
++    {
++        std::lock_guard<std::mutex> al(mAfLock);
++        if (afMode == ANDROID_CONTROL_AF_MODE_CONTINUOUS_PICTURE ||
++            afMode == ANDROID_CONTROL_AF_MODE_CONTINUOUS_VIDEO) {
++            if (mAfState == ANDROID_CONTROL_AF_STATE_INACTIVE ||
++                mAfState == ANDROID_CONTROL_AF_STATE_ACTIVE_SCAN)
++                mAfState = ANDROID_CONTROL_AF_STATE_PASSIVE_FOCUSED;
++        }
++        afState = mAfState;
++    }
++    res.setU8(ANDROID_CONTROL_AF_STATE, afState);
++    res.setU8(ANDROID_CONTROL_AE_STATE, ANDROID_CONTROL_AE_STATE_CONVERGED);
++    res.setU8(ANDROID_CONTROL_AWB_STATE, ANDROID_CONTROL_AWB_STATE_CONVERGED);
++    res.setU8(ANDROID_FLASH_STATE,
++              mInfo.hasFlash ? ANDROID_FLASH_STATE_READY : ANDROID_FLASH_STATE_UNAVAILABLE);
++    res.setU8(ANDROID_LENS_STATE, ANDROID_LENS_STATE_STATIONARY);
++    res.setU8(ANDROID_REQUEST_PIPELINE_DEPTH, 4);
++    // triggers are one-shot: report them back as idle afterwards
++    camera3_capture_result_t result{};
++    result.frame_number = frame;
++    result.result = res.get();
++    result.num_output_buffers = bufs.size();
++    result.output_buffers = bufs.data();
++    result.partial_result = 1;
++    mCb->process_capture_result(mCb, &result);
++}
++
++int Device::flush() {
++    ALOGI("camera %d flush", mId);
++    {
++        std::lock_guard<std::mutex> l(mQueueLock);
++        mFlushing = true;
++    }
++    mFrameCond.notify_all();
++    mJpegCond.notify_all();
++    // the worker returns every queued request as an error without waiting for frames
++    std::unique_lock<std::mutex> l(mQueueLock);
++    mQueueCond.wait_for(l, std::chrono::seconds(2), [&] { return mQueue.empty() && !mBusy; });
++    mFlushing = false;
++    return 0;
++}
++
++int Device::close() {
++    {
++        std::lock_guard<std::mutex> l(mQueueLock);
++        mQuit = true;
++        mFlushing = true;
++    }
++    mQueueCond.notify_all();
++    mFrameCond.notify_all();
++    mJpegCond.notify_all();
++    if (mThread.joinable()) mThread.join();
++    if (mHal1) {
++        std::lock_guard<std::mutex> l(mHal1Lock);
++        stopPreviewLocked();
++        mHal1->ops->release(mHal1);
++        mHal1->common.close(&mHal1->common);
++        mHal1 = nullptr;
++    }
++    ALOGI("camera %d closed", mId);
++    return 0;
++}
++
++// --- HAL1 preview window implementation ---
++void Device::freeHal1Buffers() {
++    for (auto& b : mBufs)
++        if (b.handle) GraphicBufferAllocator::get().free(b.handle);
++    mBufs.clear();
++}
++
++int Device::winSetCount(int count) {
++    std::lock_guard<std::mutex> l(mFrameLock);
++    // we keep up to two buffers from the HAL (the newest frame and the one being copied):
++    // without these extra buffers Sony's preview starves and stalls (requests time out)
++    mBufCount = std::max(count, 3) + 2;
++    freeHal1Buffers();
++    return 0;
++}
++
++int Device::winSetGeometry(int w, int h, int format) {
++    std::lock_guard<std::mutex> l(mFrameLock);
++    mBufW = w;
++    mBufH = h;
++    mBufFormat = format ? format : HAL_PIXEL_FORMAT_YCrCb_420_SP;
++    freeHal1Buffers();
++    return 0;
++}
++
++int Device::winSetUsage(int usage) {
++    std::lock_guard<std::mutex> l(mFrameLock);
++    mBufUsage = uint32_t(usage);
++    freeHal1Buffers();
++    return 0;
++}
++
++int Device::winDequeue(buffer_handle_t** buffer, int* stride) {
++    std::unique_lock<std::mutex> l(mFrameLock);
++    if (mBufs.empty()) {
++        if (mBufW <= 0 || mBufH <= 0) return -EINVAL;
++        mBufs.resize(mBufCount);
++        uint64_t usage = mBufUsage | GRALLOC_USAGE_SW_READ_OFTEN | GRALLOC_USAGE_HW_CAMERA_WRITE;
++        for (auto& b : mBufs) {
++            uint32_t st = 0;
++            int rc = GraphicBufferAllocator::get().allocate(
++                    mBufW, mBufH, mBufFormat, 1, usage, &b.handle, &st, "camera3adapter");
++            if (rc) {
++                ALOGE("allocating %dx%d fmt 0x%x preview buffer: %d", mBufW, mBufH, mBufFormat,
++                      rc);
++                freeHal1Buffers();
++                return -ENOMEM;
++            }
++            b.stride = st;
++        }
++        ALOGI("HAL1 preview buffers: %d x %dx%d fmt 0x%x", mBufCount, mBufW, mBufH, mBufFormat);
++    }
++    for (int i = 0; i < int(mBufs.size()); i++) {
++        if (!mBufs[i].dequeued && i != mLatest && i != mLocked) {
++            mBufs[i].dequeued = true;
++            mStats.deqOk++;
++            *buffer = &mBufs[i].handle;
++            *stride = mBufs[i].stride;
++            return 0;
++        }
++    }
++    mStats.deqBusy++;
++    return -EBUSY;
++}
++
++void Device::statsTick() {
++    nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
++    if (!mStats.since) mStats.since = now;
++    if (now - mStats.since < s2ns(1)) return;
++    ALOGI("camera %d stats/s: HAL1 frames %d, dequeue ok %d busy %d, requests served %d, "
++          "avg copy %.1f ms", mId, mStats.enq, mStats.deqOk, mStats.deqBusy, mStats.served,
++          mStats.served ? ns2us(mStats.copyNs) / 1000.0 / mStats.served : 0.0);
++    mStats = {};
++    mStats.since = now;
++}
++
++int Device::winEnqueue(buffer_handle_t* buffer) {
++    std::lock_guard<std::mutex> l(mFrameLock);
++    mStats.enq++;
++    statsTick();
++    for (int i = 0; i < int(mBufs.size()); i++) {
++        if (&mBufs[i].handle == buffer) {
++            mBufs[i].dequeued = false;
++            mLatest = i;
++            mLatestTs = systemTime(SYSTEM_TIME_MONOTONIC);
++            mFrameCond.notify_all();
++            return 0;
++        }
++    }
++    return -EINVAL;
++}
++
++int Device::winCancel(buffer_handle_t* buffer) {
++    std::lock_guard<std::mutex> l(mFrameLock);
++    for (auto& b : mBufs)
++        if (&b.handle == buffer) b.dequeued = false;
++    return 0;
++}
++
++void Device::hal1Notify(int32_t msg, int32_t ext1, int32_t) {
++    if (msg == CAMERA_MSG_FOCUS) {
++        std::lock_guard<std::mutex> al(mAfLock);
++        mAfState = ext1 ? ANDROID_CONTROL_AF_STATE_FOCUSED_LOCKED
++                        : ANDROID_CONTROL_AF_STATE_NOT_FOCUSED_LOCKED;
++    } else if (msg == CAMERA_MSG_ERROR) {
++        ALOGE("HAL1 error %d", ext1);
++    }
++}
++
++void Device::hal1Data(int32_t msg, const camera_memory_t* data, unsigned int index) {
++    if ((msg & CAMERA_MSG_COMPRESSED_IMAGE) && data && data->data) {
++        std::lock_guard<std::mutex> l(mJpegLock);
++        const uint8_t* p = static_cast<const uint8_t*>(data->data);
++        mJpeg.assign(p, p + data->size);
++        mJpegDone = true;
++        mJpegCond.notify_all();
++    }
++}
++
++// --- module --------------------------------------------------------------------------------------
++int loadHal1() {
++    std::lock_guard<std::mutex> l(gModuleLock);
++    if (gHal1) return 0;
++    // hw_get_module_by_class() only tries variant names (camera.hal1wrapper.<variant>.so), so load
++    // the wrapper by path.
++    static const char* kPath = "/system/lib/hw/camera.hal1wrapper.so";
++    void* h = dlopen(kPath, RTLD_NOW);
++    if (!h) {
++        ALOGE("can't load %s: %s", kPath, dlerror());
++        return -ENODEV;
++    }
++    auto* m = static_cast<camera_module_t*>(dlsym(h, HAL_MODULE_INFO_SYM_AS_STR));
++    if (!m) {
++        ALOGE("%s has no %s", kPath, HAL_MODULE_INFO_SYM_AS_STR);
++        dlclose(h);
++        return -ENODEV;
++    }
++    m->common.dso = h;
++    gHal1 = m;
++    return 0;
++}
++
++int adapter_get_number_of_cameras() {
++    if (loadHal1()) return 0;
++    int n = gHal1->get_number_of_cameras();
++    return std::min(n, kMaxCameras);
++}
++
++int adapter_get_camera_info(int id, struct camera_info* info) {
++    if (loadHal1() || id < 0 || id >= kMaxCameras || !info) return -EINVAL;
++    std::lock_guard<std::mutex> l(gModuleLock);
++    int rc = ensureStaticInfo(id);
++    if (rc) return rc;
++    StaticInfo& si = gInfo[id];
++    info->facing = si.facing;
++    info->orientation = si.orientation;
++    info->device_version = CAMERA_DEVICE_API_VERSION_3_2;
++    info->static_camera_characteristics = si.meta;
++    info->resource_cost = 100;
++    info->conflicting_devices = const_cast<char**>(si.conflictingList);
++    info->conflicting_devices_length = 1;
++    return 0;
++}
++
++int adapter_open(const hw_module_t* module, const char* name, hw_device_t** out) {
++    if (loadHal1() || !name || !out) return -EINVAL;
++    int id = atoi(name);
++    if (id < 0 || id >= kMaxCameras) return -EINVAL;
++    {
++        std::lock_guard<std::mutex> l(gModuleLock);
++        int rc = ensureStaticInfo(id);
++        if (rc) return rc;
++    }
++    auto* d = new Device(id);
++    d->base.common.module = const_cast<hw_module_t*>(module);
++    int rc = d->open(out);
++    if (rc) delete d;
++    return rc;
++}
++
++int adapter_set_callbacks(const camera_module_callbacks_t*) { return 0; }
++
++hw_module_methods_t adapter_methods = {
++        .open = adapter_open,
++};
++
++}  // namespace
++
++extern "C" {
++__attribute__((visibility("default"))) camera_module_t HAL_MODULE_INFO_SYM = {
++        .common =
++                {
++                        .tag = HARDWARE_MODULE_TAG,
++                        .module_api_version = CAMERA_MODULE_API_VERSION_2_4,
++                        .hal_api_version = HARDWARE_HAL_API_VERSION,
++                        .id = CAMERA_HARDWARE_MODULE_ID,
++                        .name = "msm8974 HAL1->HAL3 camera adapter",
++                        .author = "Termorola",
++                        .methods = &adapter_methods,
++                        .dso = nullptr,
++                        .reserved = {0},
++                },
++        .get_number_of_cameras = adapter_get_number_of_cameras,
++        .get_camera_info = adapter_get_camera_info,
++        .set_callbacks = adapter_set_callbacks,
++        .get_vendor_tag_ops = nullptr,
++        .open_legacy = nullptr,
++        .set_torch_mode = nullptr,
++        .init = nullptr,
++        .get_physical_camera_info = nullptr,
++        .is_stream_combination_supported = nullptr,
++        .notify_device_state_change = nullptr,
++        .reserved = {0},
++};
++}
