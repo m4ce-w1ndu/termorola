@@ -46,6 +46,9 @@ ota_from_target_files -k "$K/releasekey" --block "$OUT/$NAME-signed-target_files
 echo "== extracting boot and recovery images"
 unzip -p "$OUT/$NAME-signed-target_files.zip" IMAGES/boot.img > "$OUT/$NAME-boot.img"
 unzip -p "$OUT/$NAME-signed-target_files.zip" IMAGES/recovery.img > "$OUT/$NAME-recovery.img"
+# For testing with fastboot only (not a release file, not in SHA256SUMS)
+mkdir -p "$OUT/test-images"
+unzip -p "$OUT/$NAME-signed-target_files.zip" IMAGES/system.img > "$OUT/test-images/system.img"
 rm -f "$OUT/$NAME-signed-target_files.zip"
 (cd "$OUT" && sha256sum "$NAME.zip" "$NAME-boot.img" "$NAME-recovery.img" > SHA256SUMS)
 ls -la "$OUT"
