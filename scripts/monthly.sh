@@ -58,7 +58,7 @@ do_sync() {
 do_build() {
   local ver=$1
   say "release build $ver"
-  box "TERMOROLA_RELEASE=1 scripts/build22.sh -j8 target-files-package otatools"
+  box "TERMOROLA_RELEASE=1 scripts/build22.sh -j3 target-files-package otatools"
   say "sign $ver"; box "scripts/release22.sh $ver"
 }
 
