@@ -1,3 +1,4 @@
+bootable/recovery
 build/make
 device/qcom/sepolicy-legacy
 device/sony/amami

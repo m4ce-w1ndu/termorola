@@ -1,0 +1,26 @@
+From 85f885c40979bf0be3c10700365369d71a4844f2 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 14:57:16 +0100
+Subject: [PATCH] amami: Termorola build number
+
+ro.build.display.id = termorola-<lineage version> <build id>, shown as
+the build number in Settings > About phone.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ lineage_amami.mk | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/lineage_amami.mk b/lineage_amami.mk
+index 6ae60e5..b039d77 100644
+--- a/lineage_amami.mk
++++ b/lineage_amami.mk
+@@ -25,3 +25,7 @@ TARGET_SCREEN_WIDTH := 720
+ # updater/amami.json when a release is published).
+ PRODUCT_SYSTEM_EXT_PROPERTIES += \
+     lineage.updater.uri=https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/updater/{device}.json
++
++# Termorola build number in Settings > About phone (replaces lineage_amami-userdebug ...)
++PRODUCT_SYSTEM_PROPERTIES += \
++    ro.build.display.id=termorola-$(LINEAGE_VERSION) $(BUILD_ID)
