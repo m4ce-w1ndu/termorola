@@ -27,10 +27,20 @@ if unzip -p "$TF" SYSTEM/build.prop | grep -q '^ro.adb.secure=0'; then
 fi
 mkdir -p "$OUT"
 export PATH=$S/out/host/linux-x86/bin:$PATH
+# Re-signing rebuilds system.img (several GB); /tmp is often a small tmpfs, so work on disk.
+export TMPDIR=$ROOT/out/release/tmp; rm -rf "$TMPDIR"; mkdir -p "$TMPDIR"
 cd "$S"
 NAME=termorola-22.2-$VER-amami
 echo "== signing $(basename "$TF") with $K"
-sign_target_files_apks -o -d "$K" "$TF" "$OUT/$NAME-signed-target_files.zip"
+# amami has no AVB, so misc_info.txt lacks avb_avbtool, which sign_target_files_apks still needs
+# to re-sign the APEXes. Add it to a copy of the target-files.
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+cp "$TF" "$WORK/tf.zip"
+if ! unzip -p "$WORK/tf.zip" META/misc_info.txt | grep -q '^avb_avbtool='; then
+  (cd "$WORK" && mkdir META && unzip -p tf.zip META/misc_info.txt > META/misc_info.txt \
+    && echo avb_avbtool=avbtool >> META/misc_info.txt && zip -q tf.zip META/misc_info.txt)
+fi
+sign_target_files_apks -o -d "$K" "$WORK/tf.zip" "$OUT/$NAME-signed-target_files.zip"
 echo "== building the OTA zip"
 ota_from_target_files -k "$K/releasekey" --block "$OUT/$NAME-signed-target_files.zip" "$OUT/$NAME.zip"
 echo "== extracting boot and recovery images"
