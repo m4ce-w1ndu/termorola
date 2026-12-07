@@ -5,7 +5,7 @@
 #   1. wait for the phone in fastboot (Power + Volume Up until it vibrates 3x, then hold
 #      Volume Up while plugging USB in; or `adb reboot bootloader` from a dev build)
 #   2. flash the signed boot, system (out/release/<v>/test-images) and recovery (FOTAKernel),
-#      erase userdata
+#      erase userdata and cache
 #   3. RAM-boot the release boot image with AOSP's debug ramdisk (/force_debuggable +
 #      adb_debug.prop, androidboot.verifiedbootstate=orange): adb on, SELinux policy byte-identical
 #      to the release (checked), nothing flashed
@@ -52,11 +52,12 @@ step "waiting for the phone in fastboot (Power+VolUp until 3 vibrations, then Vo
 n=0; until in_fastboot; do sleep 5; n=$((n+5)); [ $((n % 300)) -eq 0 ] && echo "$(date +%T) still waiting ($((n/60)) min)"; done
 "${FB[@]}" devices
 
-step "flash boot, system, recovery; erase userdata"
+step "flash boot, system, recovery; erase userdata and cache"
 "${FB[@]}" flash boot "$REL/$N-boot.img" || fail "flash boot"
 "${FB[@]}" flash system "$REL/test-images/system.img" || fail "flash system"
 "${FB[@]}" flash FOTAKernel "$REL/$N-recovery.img" || fail "flash recovery"
 "${FB[@]}" erase userdata || fail "erase userdata"
+"${FB[@]}" erase cache || fail "erase cache"
 
 step "RAM-boot the test image (first boot formats data)"
 T0=$(date +%s); "${FB[@]}" boot "$W/test-boot.img" || fail "fastboot boot"
