@@ -1,0 +1,30 @@
+From b9818cc34b05c6bb5507247370cd5d7de84baa03 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:49:36 +0100
+Subject: [PATCH] amami: fix the Termorola build number
+
+LINEAGE_VERSION and BUILD_ID are still empty when product makefiles are
+read, which left ro.build.display.id as just 'termorola-'. Use the UTC
+build date from the shell instead: termorola-22.2-YYYYMMDD-amami.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ lineage_amami.mk | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/lineage_amami.mk b/lineage_amami.mk
+index b039d77..10fe7f5 100644
+--- a/lineage_amami.mk
++++ b/lineage_amami.mk
+@@ -26,6 +26,8 @@ TARGET_SCREEN_WIDTH := 720
+ PRODUCT_SYSTEM_EXT_PROPERTIES += \
+     lineage.updater.uri=https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/updater/{device}.json
+ 
+-# Termorola build number in Settings > About phone (replaces lineage_amami-userdebug ...)
++# Termorola build number in Settings > About phone (replaces lineage_amami-userdebug ...).
++# LINEAGE_VERSION and BUILD_ID are not set yet when product makefiles are read, so the date
++# comes from the shell (UTC, like LineageOS's own build date).
+ PRODUCT_SYSTEM_PROPERTIES += \
+-    ro.build.display.id=termorola-$(LINEAGE_VERSION) $(BUILD_ID)
++    ro.build.display.id=termorola-22.2-$(shell date -u +%Y%m%d)-amami
