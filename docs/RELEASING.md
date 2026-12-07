@@ -17,7 +17,7 @@ Everything runs locally; `scripts/monthly.sh` drives it and logs to `out/activit
 scripts/monthly.sh sync      # snapshot patches, repo sync, rebase every termorola branch
 scripts/monthly.sh build     # TERMOROLA_RELEASE=1 build + scripts/release22.sh (version = today)
 scripts/monthly.sh draft     # draft GitHub release + updater/amami.json.next
-#  ... install and check the zip on the phone (below) ...
+scripts/test-release22.sh   # flash it on the test phone (wipes it) and run the checks
 scripts/monthly.sh publish   # publish the draft, update updater/amami.json, commit, push
 ```
 
