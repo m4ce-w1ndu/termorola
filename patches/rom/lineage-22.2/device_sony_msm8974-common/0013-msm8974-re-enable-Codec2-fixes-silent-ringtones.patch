@@ -1,0 +1,141 @@
+From 2dcbb8c3cdd292bec17112b61340ef430daaeb29 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 02:04:35 +0100
+Subject: [PATCH] msm8974: re-enable Codec2 (fixes silent ringtones)
+
+debug.stagefright.ccodec=0 plus OMX ranks, inherited from the 21.0
+trees, forced the OMX codec path. Android 15 ships no OMX software
+codecs, so NuPlayer had no audio/vorbis decoder and every .ogg sound
+(ringtones, notifications, alarms) failed silently. Use the platform
+defaults: Codec2 software codecs from the swcodec APEX, hardware OMX
+video codecs keep priority (rank 0x100).
+
+Tested live (setprop + media restart): c2.android.vorbis.decoder is
+created and the ringtone preview plays through the speaker.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ systemprop.mk                |  8 ++--
+ termorola/cnefeatureconfig.c |  9 -----
+ termorola/termorola_rngd.c   | 76 ------------------------------------
+ 3 files changed, 3 insertions(+), 90 deletions(-)
+ delete mode 100644 termorola/cnefeatureconfig.c
+ delete mode 100644 termorola/termorola_rngd.c
+
+diff --git a/systemprop.mk b/systemprop.mk
+index 902683a..a9fa570 100644
+--- a/systemprop.mk
++++ b/systemprop.mk
+@@ -118,11 +118,9 @@ PRODUCT_PROPERTY_OVERRIDES += \
+     ro.qualcomm.perf.cores_online=2 \
+     ro.vendor.extension_library=libqti-perfd-client.so
+ 
+-# Media
+-PRODUCT_PROPERTY_OVERRIDES += \
+-    debug.stagefright.ccodec=0 \
+-    debug.stagefright.omx_default_rank.sw-audio=1 \
+-    debug.stagefright.omx_default_rank=0
++# Media: keep Codec2 on (platform defaults). Android 15 has no OMX software codecs, so forcing
++# OMX (ccodec=0) left no Vorbis decoder and every ringtone/notification sound failed silently.
++# Hardware OMX video codecs (rank 0x100) still win over Codec2 software ones.
+ 
+ # Misc
+ PRODUCT_PROPERTY_OVERRIDES += \
+diff --git a/termorola/cnefeatureconfig.c b/termorola/cnefeatureconfig.c
+deleted file mode 100644
+index 672cf9c..0000000
+--- a/termorola/cnefeatureconfig.c
++++ /dev/null
+@@ -1,9 +0,0 @@
+-/*
+- * Stub libcnefeatureconfig.so. The CNE blobs were dropped from this port, but netmgrd's
+- * libcneapiclient.so still links against this library, for this one function only. Report every
+- * CNE feature as disabled.
+- */
+-__attribute__((visibility("default"))) int isFeatureEnabled(int feature) {
+-    (void)feature;
+-    return 0;
+-}
+diff --git a/termorola/termorola_rngd.c b/termorola/termorola_rngd.c
+deleted file mode 100644
+index 37f8cd2..0000000
+--- a/termorola/termorola_rngd.c
++++ /dev/null
+@@ -1,76 +0,0 @@
+-/*
+- * termorola_rngd: keep the 3.4 kernel's entropy pool filled from the Qualcomm hardware RNG.
+- *
+- * Android 15's BoringSSL has no getrandom() on 3.4 and, before using /dev/urandom, polls
+- * RNDGETENTCNT until the input pool holds 256 bits. Nothing credits the pool early on an idle
+- * phone, so the software KeyMint blocked keystore2's earlyBootEnded (and with it apexd, zygote
+- * and SurfaceFlinger) for about 320 s on every boot. Newer kernels feed the pool from hwrng
+- * themselves (3.17+); this does it from user space, like rngd: credit hardware output with
+- * RNDADDENTROPY, then sleep in poll() until the pool drops below write_wakeup_threshold.
+- */
+-#include <errno.h>
+-#include <fcntl.h>
+-#include <linux/random.h>
+-#include <poll.h>
+-#include <stdio.h>
+-#include <string.h>
+-#include <sys/ioctl.h>
+-#include <unistd.h>
+-
+-#define CHUNK 256          /* bytes per refill */
+-#define CREDIT_PER_BYTE 4  /* bits credited per byte read: half, as the PRNG is undocumented */
+-#define WAKEUP_BITS "2048" /* refill whenever the input pool drops below this */
+-
+-static void kmsg(const char *msg) {
+-    int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+-    if (fd >= 0) {
+-        dprintf(fd, "<6>termorola_rngd: %s\n", msg);
+-        close(fd);
+-    }
+-}
+-
+-int main(void) {
+-    /* struct rand_pool_info ends in a flexible array: header + CHUNK bytes in one buffer */
+-    union {
+-        struct rand_pool_info info;
+-        unsigned char raw[sizeof(struct rand_pool_info) + CHUNK];
+-    } req;
+-    unsigned char *buf = (unsigned char *)req.info.buf;
+-    int hw = open("/dev/hw_random", O_RDONLY | O_CLOEXEC);
+-    int rnd = open("/dev/random", O_RDWR | O_CLOEXEC);
+-    if (hw < 0 || rnd < 0) {
+-        kmsg("cannot open /dev/hw_random or /dev/random");
+-        return 1;
+-    }
+-    int t = open("/proc/sys/kernel/random/write_wakeup_threshold", O_WRONLY | O_CLOEXEC);
+-    if (t >= 0) {
+-        write(t, WAKEUP_BITS, strlen(WAKEUP_BITS));
+-        close(t);
+-    }
+-    int logged = 0;
+-    for (;;) {
+-        ssize_t n = read(hw, buf, CHUNK);
+-        if (n <= 0) {
+-            if (n < 0 && errno == EINTR) continue;
+-            kmsg("read from /dev/hw_random failed, retrying in 10 s");
+-            sleep(10);
+-            continue;
+-        }
+-        req.info.entropy_count = (int)n * CREDIT_PER_BYTE;
+-        req.info.buf_size = (int)n;
+-        if (ioctl(rnd, RNDADDENTROPY, &req) < 0) {
+-            kmsg("RNDADDENTROPY failed");
+-            sleep(10);
+-            continue;
+-        }
+-        if (!logged) {
+-            kmsg("crediting entropy from /dev/hw_random");
+-            logged = 1;
+-        }
+-        /* POLLOUT: the input pool is below write_wakeup_threshold, refill right away */
+-        struct pollfd p = {.fd = rnd, .events = POLLOUT};
+-        int ent = 0;
+-        if (ioctl(rnd, RNDGETENTCNT, &ent) == 0 && ent < 3072) continue;
+-        while (poll(&p, 1, -1) < 0 && errno == EINTR) {}
+-    }
+-}

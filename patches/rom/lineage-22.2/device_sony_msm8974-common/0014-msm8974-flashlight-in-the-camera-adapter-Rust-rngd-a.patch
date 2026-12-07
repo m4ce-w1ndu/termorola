@@ -1,0 +1,306 @@
+From d073752a05a6a38f8944a19546508a9f88410aa5 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 02:16:37 +0100
+Subject: [PATCH] msm8974: flashlight in the camera adapter; Rust rngd and CNE
+ stub
+
+camera3: implement set_torch_mode on the PM8941 flash sysfs (mode 2/0),
+report torch status to the camera service, and hand the LED to HAL1
+while a camera is open (NOT_AVAILABLE, torch switched off). Before, the
+Quick Settings tile showed "Camera in use" permanently. Tested: tile
+on/off toggles sysfs mode 2/0, CameraService logs AVAILABLE_ON/OFF.
+
+termorola: termorola_rngd and libcnefeatureconfig rewritten in Rust
+(no crate dependencies); release build passes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ camera3/Camera3Adapter.cpp    |  89 ++++++++++++++++++++++++++++-
+ termorola/Android.bp          |  14 +++--
+ termorola/cnefeatureconfig.rs |  10 ++++
+ termorola/termorola_rngd.rs   | 104 ++++++++++++++++++++++++++++++++++
+ 4 files changed, 208 insertions(+), 9 deletions(-)
+ create mode 100644 termorola/cnefeatureconfig.rs
+ create mode 100644 termorola/termorola_rngd.rs
+
+diff --git a/camera3/Camera3Adapter.cpp b/camera3/Camera3Adapter.cpp
+index 4333f14..28ab5ee 100644
+--- a/camera3/Camera3Adapter.cpp
++++ b/camera3/Camera3Adapter.cpp
+@@ -68,6 +68,7 @@ constexpr nsecs_t kJpegTimeout = ms2ns(8000);
+ 
+ camera_module_t* gHal1 = nullptr;  // camera.hal1wrapper
+ std::mutex gModuleLock;
++void deviceOpenChanged(int delta);  // torch hand-over, defined with the module methods
+ 
+ struct Size {
+     int32_t w, h;
+@@ -659,6 +660,7 @@ int op_close(hw_device_t* d) {
+     Device* dv = static_cast<Device*>(cam->priv);
+     int rc = dv->close();
+     delete dv;
++    deviceOpenChanged(-1);
+     return rc;
+ }
+ 
+@@ -1604,14 +1606,95 @@ int adapter_open(const hw_module_t* module, const char* name, hw_device_t** out)
+         int rc = ensureStaticInfo(id);
+         if (rc) return rc;
+     }
++    deviceOpenChanged(+1);
+     auto* d = new Device(id);
+     d->base.common.module = const_cast<hw_module_t*>(module);
+     int rc = d->open(out);
+-    if (rc) delete d;
++    if (rc) {
++        delete d;
++        deviceOpenChanged(-1);
++    }
+     return rc;
+ }
+ 
+-int adapter_set_callbacks(const camera_module_callbacks_t*) { return 0; }
++// Flashlight. The rear LED is on the PM8941 flash block, which Sony's driver exposes in sysfs
++// (mode: 0 off, 1 flash, 2 torch; group camera). While a camera is open the HAL1 stack owns the
++// LED, so the torch is reported NOT_AVAILABLE then (the camera service shows "Camera in use").
++constexpr const char* kFlashMode = "/sys/class/misc/pm8941-flash/device/mode";
++const camera_module_callbacks_t* gCallbacks = nullptr;
++int gOpenDevices = 0;     // under gModuleLock
++bool gTorchOn = false;    // under gModuleLock
++const char* const kIds[kMaxCameras] = {"0", "1"};
++
++bool writeFlashMode(int mode) {
++    FILE* f = fopen(kFlashMode, "we");
++    if (!f) {
++        ALOGE("torch: can't open %s: %s", kFlashMode, strerror(errno));
++        return false;
++    }
++    bool ok = fprintf(f, "%d", mode) > 0;
++    ok = (fclose(f) == 0) && ok;
++    if (!ok) ALOGE("torch: writing mode %d failed: %s", mode, strerror(errno));
++    return ok;
++}
++
++// Cameras with a flash unit, from the static info (built on first use).
++bool hasTorchLocked(int id) {
++    if (id < 0 || id >= kMaxCameras || ensureStaticInfo(id)) return false;
++    return gInfo[id].hasFlash;
++}
++
++void notifyTorch(int id, torch_mode_status_t status) {
++    if (gCallbacks && gCallbacks->torch_mode_status_change)
++        gCallbacks->torch_mode_status_change(gCallbacks, kIds[id], status);
++}
++
++int adapter_set_torch_mode(const char* camera_id, bool enabled) {
++    if (loadHal1() || !camera_id) return -EINVAL;
++    int id = atoi(camera_id);
++    {
++        std::lock_guard<std::mutex> l(gModuleLock);
++        if (id < 0 || id >= kMaxCameras) return -EINVAL;
++        if (!hasTorchLocked(id)) return -ENOSYS;
++        if (gOpenDevices > 0) return -EBUSY;
++        if (!writeFlashMode(enabled ? 2 : 0)) return -EIO;
++        gTorchOn = enabled;
++    }
++    ALOGI("torch %s", enabled ? "on" : "off");
++    notifyTorch(id, enabled ? TORCH_MODE_STATUS_AVAILABLE_ON : TORCH_MODE_STATUS_AVAILABLE_OFF);
++    return 0;
++}
++
++// A camera device is opening (+1) or has closed (-1): hand the LED to HAL1 and back.
++void deviceOpenChanged(int delta) {
++    bool notify;
++    {
++        std::lock_guard<std::mutex> l(gModuleLock);
++        int before = gOpenDevices;
++        gOpenDevices += delta;
++        if (before == 0 && gOpenDevices > 0 && gTorchOn) {
++            writeFlashMode(0);
++            gTorchOn = false;
++        }
++        notify = (before == 0) != (gOpenDevices == 0);
++    }
++    if (!notify) return;
++    for (int i = 0; i < kMaxCameras; i++) {
++        bool has;
++        {
++            std::lock_guard<std::mutex> l(gModuleLock);
++            has = gInfo[i].hasFlash;
++        }
++        if (has)
++            notifyTorch(i, delta > 0 ? TORCH_MODE_STATUS_NOT_AVAILABLE
++                                     : TORCH_MODE_STATUS_AVAILABLE_OFF);
++    }
++}
++
++int adapter_set_callbacks(const camera_module_callbacks_t* cb) {
++    gCallbacks = cb;
++    return 0;
++}
+ 
+ hw_module_methods_t adapter_methods = {
+         .open = adapter_open,
+@@ -1638,7 +1721,7 @@ __attribute__((visibility("default"))) camera_module_t HAL_MODULE_INFO_SYM = {
+         .set_callbacks = adapter_set_callbacks,
+         .get_vendor_tag_ops = nullptr,
+         .open_legacy = nullptr,
+-        .set_torch_mode = nullptr,
++        .set_torch_mode = adapter_set_torch_mode,
+         .init = nullptr,
+         .get_physical_camera_info = nullptr,
+         .is_stream_combination_supported = nullptr,
+diff --git a/termorola/Android.bp b/termorola/Android.bp
+index 49b34a6..7ee7ac8 100644
+--- a/termorola/Android.bp
++++ b/termorola/Android.bp
+@@ -1,14 +1,16 @@
+-cc_binary {
++rust_binary {
+     name: "termorola_rngd",
++    crate_name: "termorola_rngd",
++    edition: "2021",
+     vendor: true,
+-    srcs: ["termorola_rngd.c"],
++    srcs: ["termorola_rngd.rs"],
+     init_rc: ["termorola_rngd.rc"],
+-    cflags: ["-Wall", "-Werror"],
+ }
+ 
+-cc_library_shared {
++rust_ffi_shared {
+     name: "libcnefeatureconfig",
++    crate_name: "cnefeatureconfig",
++    edition: "2021",
+     vendor: true,
+-    srcs: ["cnefeatureconfig.c"],
+-    cflags: ["-Wall", "-Werror"],
++    srcs: ["cnefeatureconfig.rs"],
+ }
+diff --git a/termorola/cnefeatureconfig.rs b/termorola/cnefeatureconfig.rs
+new file mode 100644
+index 0000000..1a89921
+--- /dev/null
++++ b/termorola/cnefeatureconfig.rs
+@@ -0,0 +1,10 @@
++//! Stub libcnefeatureconfig.so. The CNE blobs were dropped from this port, but netmgrd's
++//! libcneapiclient.so still links against this library, for this one function only. Report every
++//! CNE feature as disabled.
++
++/// C ABI: `int isFeatureEnabled(int feature)`.
++#[allow(non_snake_case)]
++#[no_mangle]
++pub extern "C" fn isFeatureEnabled(_feature: i32) -> i32 {
++    0
++}
+diff --git a/termorola/termorola_rngd.rs b/termorola/termorola_rngd.rs
+new file mode 100644
+index 0000000..7f11957
+--- /dev/null
++++ b/termorola/termorola_rngd.rs
+@@ -0,0 +1,104 @@
++//! termorola_rngd: keep the 3.4 kernel's entropy pool filled from the Qualcomm hardware RNG.
++//!
++//! Android 15's BoringSSL has no getrandom() on 3.4 and, before using /dev/urandom, polls
++//! RNDGETENTCNT until the input pool holds 256 bits. Nothing credits the pool early on an idle
++//! phone, so the software KeyMint blocked keystore2's earlyBootEnded (and with it apexd, zygote and
++//! SurfaceFlinger) for about 320 s on every boot. Newer kernels feed the pool from hwrng themselves
++//! (3.17+); this does it from user space, like rngd: credit hardware output with RNDADDENTROPY, then
++//! sleep in poll() until the pool drops below write_wakeup_threshold.
++//!
++//! No crate dependencies (the libc crate has no vendor variant): two bionic functions are declared
++//! below.
++
++use std::fs::{File, OpenOptions};
++use std::io::{Read, Write};
++use std::os::fd::AsRawFd;
++use std::thread::sleep;
++use std::time::Duration;
++
++const CHUNK: usize = 256; // bytes per refill
++const CREDIT_PER_BYTE: i32 = 4; // bits credited per byte read: half, as the PRNG is undocumented
++const WAKEUP_BITS: &[u8] = b"2048"; // refill whenever the input pool drops below this
++const FULL_BITS: i32 = 3072; // top up without sleeping while below this
++
++// <linux/random.h>
++const RNDGETENTCNT: u32 = 0x8004_5200; // _IOR('R', 0x00, int)
++const RNDADDENTROPY: u32 = 0x4008_5203; // _IOW('R', 0x03, int[2])
++const POLLOUT: i16 = 0x4;
++
++#[repr(C)]
++struct RandPoolInfo {
++    entropy_count: i32,
++    buf_size: i32,
++    buf: [u8; CHUNK],
++}
++
++#[repr(C)]
++struct PollFd {
++    fd: i32,
++    events: i16,
++    revents: i16,
++}
++
++extern "C" {
++    fn ioctl(fd: i32, request: u32, ...) -> i32;
++    fn poll(fds: *mut PollFd, nfds: u32, timeout: i32) -> i32;
++}
++
++fn kmsg(msg: &str) {
++    if let Ok(mut k) = OpenOptions::new().write(true).open("/dev/kmsg") {
++        let _ = writeln!(k, "<6>termorola_rngd: {msg}");
++    }
++}
++
++fn entropy_bits(rnd: &File) -> Option<i32> {
++    let mut bits: i32 = 0;
++    // SAFETY: RNDGETENTCNT writes one int to the pointer we pass.
++    let r = unsafe { ioctl(rnd.as_raw_fd(), RNDGETENTCNT, &mut bits as *mut i32) };
++    (r == 0).then_some(bits)
++}
++
++fn main() {
++    let (mut hw, rnd) = match (File::open("/dev/hw_random"), OpenOptions::new().read(true).write(true).open("/dev/random")) {
++        (Ok(h), Ok(r)) => (h, r),
++        _ => {
++            kmsg("cannot open /dev/hw_random or /dev/random");
++            std::process::exit(1);
++        }
++    };
++    if let Ok(mut t) = OpenOptions::new().write(true).open("/proc/sys/kernel/random/write_wakeup_threshold") {
++        let _ = t.write_all(WAKEUP_BITS);
++    }
++    let mut req = RandPoolInfo { entropy_count: 0, buf_size: 0, buf: [0; CHUNK] };
++    let mut logged = false;
++    loop {
++        let n = match hw.read(&mut req.buf) {
++            Ok(n) if n > 0 => n,
++            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
++            _ => {
++                kmsg("read from /dev/hw_random failed, retrying in 10 s");
++                sleep(Duration::from_secs(10));
++                continue;
++            }
++        };
++        req.entropy_count = n as i32 * CREDIT_PER_BYTE;
++        req.buf_size = n as i32;
++        // SAFETY: RNDADDENTROPY reads a rand_pool_info header plus buf_size bytes from req.
++        if unsafe { ioctl(rnd.as_raw_fd(), RNDADDENTROPY, &req as *const RandPoolInfo) } < 0 {
++            kmsg("RNDADDENTROPY failed");
++            sleep(Duration::from_secs(10));
++            continue;
++        }
++        if !logged {
++            kmsg("crediting entropy from /dev/hw_random");
++            logged = true;
++        }
++        if entropy_bits(&rnd).is_some_and(|b| b < FULL_BITS) {
++            continue;
++        }
++        // POLLOUT: the input pool is below write_wakeup_threshold, refill right away
++        let mut p = PollFd { fd: rnd.as_raw_fd(), events: POLLOUT, revents: 0 };
++        // SAFETY: one valid pollfd, waits without timeout.
++        while unsafe { poll(&mut p, 1, -1) } < 0 {}
++    }
++}

@@ -25,7 +25,7 @@ Android 15. The goal: a lean, usable daily system for a small phone with 2 GB of
 | Display, touch, GPU | yes (Adreno 330) |
 | Wi-Fi | connects (WPA2 and WPA2/WPA3-transition networks), DHCP, internet |
 | Audio | speaker playback, ringtones and notification sounds |
-| Camera | rear (20.7 MP) and front: preview at 30 fps, photos, autofocus, tap to focus, zoom, switching; flash and flashlight not working yet |
+| Camera | rear (20.7 MP) and front: preview at 30 fps, photos, autofocus, tap to focus, zoom, switching, flashlight; camera flash not tested yet |
 | Sensors | accelerometer, proximity, light |
 | Vibration | yes |
 | Modem | RIL starts and talks to the modem; calls, SMS and mobile data are **not tested yet** |
