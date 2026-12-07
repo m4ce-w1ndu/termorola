@@ -1,0 +1,109 @@
+From 83b1ac064249e594fff56527eeef321406ac52d5 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 13:27:00 +0100
+Subject: [PATCH] build: BOARD_RAMDISK_USE_LZMA for legacy .lzma ramdisks
+
+Old kernels only have CONFIG_RD_LZMA (no RD_XZ/RD_LZ4), and Sony's
+init_sony extract_ramdisk only accepts gzip or LZMA with an 8 MiB
+dictionary. Adds the Makefile switch, lzma_ramdisks in misc_info and
+the matching releasetools support so re-signing rebuilds the same
+format.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+Change-Id: Ic0e848980034fcfd22c8f2d5f35155275ca4cb50
+---
+ core/Makefile                | 13 +++++++++++--
+ tools/releasetools/common.py | 10 ++++++++--
+ 2 files changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/core/Makefile b/core/Makefile
+index 025f383..e259029 100644
+--- a/core/Makefile
++++ b/core/Makefile
+@@ -1153,6 +1153,12 @@ else ifeq ($(BOARD_RAMDISK_USE_XZ),true)
+ COMPRESSION_COMMAND_DEPS := $(XZ)
+ COMPRESSION_COMMAND := $(XZ) -f -c --check=crc32 --lzma2=dict=32MiB
+ RAMDISK_EXT := .xz
++else ifeq ($(BOARD_RAMDISK_USE_LZMA),true)
++# Legacy .lzma for old kernels (CONFIG_RD_LZMA) and Sony's extract_ramdisk, which expects the
++# 8 MiB dictionary header (5d 00 00 80 00).
++COMPRESSION_COMMAND_DEPS := $(XZ)
++COMPRESSION_COMMAND := $(XZ) -f -c --format=lzma --lzma1=preset=9e,dict=8MiB
++RAMDISK_EXT := .lzma
+ else
+ COMPRESSION_COMMAND_DEPS := $(GZIP)
+ COMPRESSION_COMMAND := $(GZIP)
+@@ -2751,7 +2757,7 @@ endif
+ 
+ ifeq (,$(filter true, $(BOARD_USES_FULL_RECOVERY_IMAGE) $(BOARD_USES_RECOVERY_AS_BOOT) \
+   $(BOARD_INCLUDE_RECOVERY_DTBO) $(BOARD_INCLUDE_RECOVERY_ACPIO) \
+-  $(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT) $(BOARD_RAMDISK_USE_LZ4) $(BOARD_RAMDISK_USE_XZ)))
++  $(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT) $(BOARD_RAMDISK_USE_LZ4) $(BOARD_RAMDISK_USE_XZ) $(BOARD_RAMDISK_USE_LZMA)))
+ # Named '.dat' so we don't attempt to use imgdiff for patching it.
+ RECOVERY_RESOURCE_ZIP := $(TARGET_OUT_VENDOR)/etc/recovery-resource.dat
+ ALL_DEFAULT_INSTALLED_MODULES += $(RECOVERY_RESOURCE_ZIP)
+@@ -3722,7 +3728,7 @@ ifneq ($(INSTALLED_BOOTIMAGE_TARGET),)
+ ifneq ($(INSTALLED_RECOVERYIMAGE_TARGET),)
+ ifneq ($(BOARD_USES_FULL_RECOVERY_IMAGE),true)
+ ifneq (,$(filter true,$(BOARD_INCLUDE_RECOVERY_DTBO) $(BOARD_INCLUDE_RECOVERY_ACPIO) \
+-      $(BOARD_RAMDISK_USE_LZ4) $(BOARD_RAMDISK_USE_XZ)))
++      $(BOARD_RAMDISK_USE_LZ4) $(BOARD_RAMDISK_USE_XZ) $(BOARD_RAMDISK_USE_LZMA)))
+ diff_tool := $(HOST_OUT_EXECUTABLES)/bsdiff
+ else
+ diff_tool := $(HOST_OUT_EXECUTABLES)/imgdiff
+@@ -6041,6 +6047,9 @@ endif
+ ifeq ($(BOARD_RAMDISK_USE_XZ),true)
+ 	echo "xz_ramdisks=true" >> $@
+ endif
++ifeq ($(BOARD_RAMDISK_USE_LZMA),true)
++	echo "lzma_ramdisks=true" >> $@
++endif
+ ifneq ($(INSTALLED_VENDOR_BOOTIMAGE_TARGET),)
+ 	echo "vendor_boot=true" >> $@
+ 	echo "vendor_boot_size=$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)" >> $@
+diff --git a/tools/releasetools/common.py b/tools/releasetools/common.py
+index cf37b5c..8fd7e4a 100644
+--- a/tools/releasetools/common.py
++++ b/tools/releasetools/common.py
+@@ -833,6 +833,7 @@ class RamdiskFormat(object):
+   LZ4 = 1
+   GZ = 2
+   XZ = 3
++  LZMA = 4
+ 
+ 
+ def GetRamdiskFormat(info_dict):
+@@ -840,6 +841,8 @@ def GetRamdiskFormat(info_dict):
+     ramdisk_format = RamdiskFormat.LZ4
+   elif info_dict.get('xz_ramdisks') == 'true':
+     ramdisk_format = RamdiskFormat.XZ
++  elif info_dict.get('lzma_ramdisks') == 'true':
++    ramdisk_format = RamdiskFormat.LZMA
+   else:
+     ramdisk_format = RamdiskFormat.GZ
+   return ramdisk_format
+@@ -1704,10 +1707,13 @@ def _MakeRamdisk(sourcedir, fs_config_file=None,
+   elif ramdisk_format == RamdiskFormat.XZ:
+     p2 = Run(["xz", "-f", "-c", "--check=crc32", "--lzma2=dict=32MiB"], stdin=p1.stdout,
+              stdout=ramdisk_img.file.fileno())
++  elif ramdisk_format == RamdiskFormat.LZMA:
++    p2 = Run(["xz", "-f", "-c", "--format=lzma", "--lzma1=preset=9e,dict=8MiB"],
++             stdin=p1.stdout, stdout=ramdisk_img.file.fileno())
+   elif ramdisk_format == RamdiskFormat.GZ:
+     p2 = Run(["gzip"], stdin=p1.stdout, stdout=ramdisk_img.file.fileno())
+   else:
+-    raise ValueError("Only support lz4, xz or gzip ramdisk format.")
++    raise ValueError("Only support lz4, xz, lzma or gzip ramdisk format.")
+ 
+   p2.wait()
+   p1.wait()
+@@ -4194,7 +4200,7 @@ def GetBootImageBuildProp(boot_img, ramdisk_format=RamdiskFormat.LZ4):
+           p2 = Run(['gzip', '-d'], stdin=input_stream.fileno(),
+                    stdout=output_stream.fileno())
+           p2.wait()
+-    elif ramdisk_format == RamdiskFormat.XZ:
++    elif ramdisk_format in (RamdiskFormat.XZ, RamdiskFormat.LZMA):
+       with open(ramdisk, 'rb') as input_stream:
+         with open(uncompressed_ramdisk, 'wb') as output_stream:
+           p2 = Run(['xz', '-d'], stdin=input_stream.fileno(),

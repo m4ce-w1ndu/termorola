@@ -1,3 +1,4 @@
+build/make
 device/qcom/sepolicy-legacy
 device/sony/amami
 device/sony/msm8974-common

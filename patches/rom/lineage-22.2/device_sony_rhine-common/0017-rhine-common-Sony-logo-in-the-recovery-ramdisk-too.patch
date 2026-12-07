@@ -1,0 +1,27 @@
+From 949ba25f78bd1081f079856f6de5e29d1926c620 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 14:18:46 +0100
+Subject: [PATCH] rhine-common: Sony logo in the recovery ramdisk too
+
+The 3.4 kernel draws /logo.rle from the initramfs it boots with. The
+recovery ramdisk had none, so a directly booted recovery kept showing
+the bootloader's old splash instead of the corrected logo.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ rhine.mk | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/rhine.mk b/rhine.mk
+index 386dbb2..f37e10c 100644
+--- a/rhine.mk
++++ b/rhine.mk
+@@ -99,6 +99,7 @@ PRODUCT_COPY_FILES += \
+     $(COMMON_PATH)/rootdir/fstab.qcom:root/fstab.qcom \
+     $(COMMON_PATH)/rootdir/fstab.qcom:$(TARGET_COPY_OUT_RAMDISK)/fstab.qcom \
+     $(COMMON_PATH)/rootdir/logo.rle:$(TARGET_COPY_OUT_RAMDISK)/logo.rle \
++    $(COMMON_PATH)/rootdir/logo.rle:$(TARGET_COPY_OUT_RECOVERY)/root/logo.rle \
+     $(COMMON_PATH)/rootdir/init.qcom.rc:root/init.qcom.rc \
+     $(COMMON_PATH)/rootdir/init.camera.rc:root/init.camera.rc \
+     $(COMMON_PATH)/rootdir/init.qcom.power.rc:root/init.qcom.power.rc \

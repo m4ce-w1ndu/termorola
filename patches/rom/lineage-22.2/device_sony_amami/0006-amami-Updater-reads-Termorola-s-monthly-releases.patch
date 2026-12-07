@@ -1,0 +1,27 @@
+From 44ffff2856bee3abb27596d767938378c3fd9477 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 14:45:47 +0100
+Subject: [PATCH] amami: Updater reads Termorola's monthly releases
+
+lineage.updater.uri points at updater/amami.json in the termorola repo,
+which scripts/monthly.sh writes when a release is published.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ lineage_amami.mk | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/lineage_amami.mk b/lineage_amami.mk
+index e0dfb5e..6ae60e5 100644
+--- a/lineage_amami.mk
++++ b/lineage_amami.mk
+@@ -20,3 +20,8 @@ PRODUCT_DEVICE := amami
+ # Boot animation
+ TARGET_SCREEN_HEIGHT := 1280
+ TARGET_SCREEN_WIDTH := 720
++
++# Termorola: the Updater reads monthly releases from the GitHub repo (scripts/monthly.sh writes
++# updater/amami.json when a release is published).
++PRODUCT_SYSTEM_EXT_PROPERTIES += \
++    lineage.updater.uri=https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/updater/{device}.json

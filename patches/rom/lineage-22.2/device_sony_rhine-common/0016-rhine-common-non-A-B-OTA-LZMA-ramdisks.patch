@@ -1,0 +1,38 @@
+From 441efc3fb0760a1a5bda8001f164319c90914bfa Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 13:27:00 +0100
+Subject: [PATCH] rhine-common: non-A/B OTA, LZMA ramdisks
+
+Android 15 defaults AB_OTA_UPDATER to true, which produced an A/B
+(payload.bin) OTA, recovery and Updater for a phone without slots.
+
+The gzip 22.2 recovery is ~19 MB and FOTAKernel holds 16 MiB. Legacy
+LZMA (8 MiB dictionary) brings it to ~15 MB; both the 3.4 kernel
+(CONFIG_RD_LZMA) and init_sony's extract_ramdisk read it. Tested by
+flashing a hand-made LZMA recovery to FOTAKernel and booting it via
+fastboot boot and via reboot recovery (init_sony FOTA path).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pQf8f55FeZuhB9nxh1
+---
+ BoardConfigCommon.mk | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 410311a..370934e 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -117,6 +117,13 @@ BOARD_ROOT_EXTRA_FOLDERS := \
+     lta-label
+ 
+ # Recovery
++# Non-A/B: Android 15 defaults AB_OTA_UPDATER to true, which would make an A/B OTA,
++# recovery and Updater for a phone without slots.
++AB_OTA_UPDATER := false
++# FOTAKernel (recovery) is 16 MiB and a gzip 22.2 recovery is ~19 MB. The 3.4 kernel
++# (CONFIG_RD_LZMA) and init_sony's extract_ramdisk both read legacy LZMA.
++BOARD_RAMDISK_USE_LZMA := true
++
+ TARGET_RECOVERY_FSTAB := device/sony/rhine-common/rootdir/fstab.full
+ TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
+ BOARD_HAS_NO_SELECT_BUTTON := true
