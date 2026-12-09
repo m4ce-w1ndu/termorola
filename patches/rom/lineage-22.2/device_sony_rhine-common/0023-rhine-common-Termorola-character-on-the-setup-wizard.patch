@@ -1,0 +1,162 @@
+From 27c083d80153cc25df4c5b6731f9439984ef4bcf Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:52:45 +0100
+Subject: [PATCH] rhine-common: Termorola character on the setup wizard welcome
+ screen
+
+The welcome (and finish) screen showed Lineage's vector logo
+(SetupWizard res/drawable/logo.xml). A new static overlay,
+overlay-termorola-art, replaces it with a <bitmap> (filter, antialias
+and dither off) of the pixel-art character and the "Termorola"
+wordmark: drawable-nodpi with a dark wordmark for the light theme,
+drawable-night-nodpi with a light one for the dark theme. The welcome
+text already said "Welcome to Termorola" through overlay-termorola's
+os_name; no strings change.
+
+The art is a separate overlay because scripts/mkoverlay.py regenerates
+overlay-termorola from scratch. It is 656x328, the welcome ImageView's
+size on amami, so centerCrop draws it 1:1.
+
+Tested on amami: screenshots of the welcome screen in light and dark
+mode match the source PNGs pixel for pixel inside the logo's bounds.
+The finish screen scales the same drawable to its padded view.
+
+Rendered by termorola's branding/generate_assets.py.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ .../drawable-night-nodpi/termorola_welcome.png   | Bin 0 -> 2669 bytes
+ .../res/drawable-nodpi/termorola_welcome.png     | Bin 0 -> 2672 bytes
+ .../apps/SetupWizard/res/drawable/logo.xml       |  11 +++++++++++
+ rhine.mk                                         |   3 +++
+ 4 files changed, 14 insertions(+)
+ create mode 100644 overlay-termorola-art/packages/apps/SetupWizard/res/drawable-night-nodpi/termorola_welcome.png
+ create mode 100644 overlay-termorola-art/packages/apps/SetupWizard/res/drawable-nodpi/termorola_welcome.png
+ create mode 100644 overlay-termorola-art/packages/apps/SetupWizard/res/drawable/logo.xml
+
+diff --git a/overlay-termorola-art/packages/apps/SetupWizard/res/drawable-night-nodpi/termorola_welcome.png b/overlay-termorola-art/packages/apps/SetupWizard/res/drawable-night-nodpi/termorola_welcome.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf1beb91a4c4d4fb917eea5ae1b2516db18e3754
+GIT binary patch
+literal 2669
+zcmeAS@N?(olHy`uVBq!ia0y~yV4A?d!05rj#=yYv+~8b40|S?dr;B4q#jUq@?K@&Z
+zrP&{pr*<nm5t<gNa#Tr4OeiQKcjBREx0Q4pT@DFNJE|0M!YFh?>v~~3j!BP_Im9Mu
+z@oZud<ZO1$3Cfvh)zR8<Ld>y5@(}L{vBr(ps+rWk-<!G9__NK^#D90H%h>AnOpf<s
+zVW1ZHz^}cnVOdvF?H-@+(bLrTnKS5Y4bNd@U|>=~;Npy{VgkI}#_8whovwP9y?*Ze
+zA7B6ed_Fld=WxVEwg!Vn76t}JAxzBT!N35+yN<k+Jfh+^H`46<JX_x7ml*`qCNMB4
+zI51(w4Gf$N*f5H-U{2(iz`$^2a~AiE7WseMcME*~IR8K2A45h39|cAR0VK?!D%GJW
+z5>(`EdAWk0fkW7X0Y!R-wf44#>474zAJ?z9ef3`ds$9;uyzpzMJ{>9N#PDN7fe^1t
+zn&Q&8LFY{FF*6)u5khzs<YlK$wzveTRIye`h(#bV7<TGpdv@UC$H{As=jP1W9tjBv
+zjtLA5F#I7O8Ywc|RliQBy)R2$tK(mj4>1YFN9q?HZr9oTvV2`AuD3UNGlK%UpB1KL
+z%y2(th-wF}P(RSU_D0iDPzbp0=&v@n%lZ0s-MwFBivRYdRzCX8<uC&&wm`AtV7q#o
+zg4i;H;+L0xuibY%;X`O@Zu$4gr*3_ITX(NL_r~m#aZlf!o?90gx%-~>rg_yL@0?w8
+z+_tVNAoBLTd+XNlwjVxq>*B@38<Th$5}6PY4vyr7F3!_JGL=<BXPneMuF|bI^ZNCA
+zlP<Gv`{uvDzE69-`F8fqYN<%{-~|Ov#?)Y)q@R9^US2wBxO4g4C34e09sRfB>TB=0
+zGMAs+TjUt|^2Lipi%v+ob!cE=0AW!2Z3tMzsXA*#<RVYev?6bX^*!rSY~Mw_@13#z
+zaz$FHm(QzTe0+H=LRcLud^&c~&dSeWKD$_oKHfQd>ej*M^6s-$XIcN<w5e=w_>n!L
+z*+J{CKY9O9MGBHwVEF}<D4aUgreqZPFPiBdYh|fcI?3PbRmuE}fUsXhJ0!hK7+N@0
+z7#KdMT@_=9HL3cQWApNRgmw8f7V-PK_xZsIk5P!B;e)W5;o(J|>$Y)gHXjTZzTZ4|
+zuJ+gY)fG{Z)^{v}BX8gRt5W2p-!FaV_~Yg5b{8OqCNgmfY}Vbegp2XtNBcc@%Cn`G
+zn!-$EIOKoBTP?K8bE<Wc+tS{UpG&;?gjMGsKKxtw{{E1iFS`E*roPoMt3AO8&Pj(@
+zgcRm<2@7j6Z>{a}n0!5Z_kk@Ze%q}69lPzlAS`wresIp_+gbY6DXDbA*E`bR(~8et
+zwwSA?8XDv|wI=BLbgQ>&U++A>{rA+Z|M6@0-FyFib^q<#tKvRScb;De4mMCe>|oVC
+zvn6)QjANSCzVmJ`F}VEgu~_Q--6i`ke!RSNj)f?wT;Z6&z|b;(gW|UB+qJXhb86>)
+zz4Lmnl3J~m?<<$N>*mkfZ1pBoe6p)LBujzZE|Q%T=f%#&_U-2P4p4yxN)!rzTF%~)
+z;%o2Rs<irykl{}w@4Q5{(juS9N<OblW`6JcH_LM&JKS9ys@xo{Gd<_KIK%RZK;5CX
+zl*lD-A9?vad@`d%a>c8J*IA{7t9O;G{ocmU4o>tSLO?%yM&>8}AEE_sim$&j|6V&=
+zB=Oe1cvwt;;?`yIqf^j~l(pY|)t5`Z|6E@4d|ssW9M6;Lp?Y3F|JL1a=Kuu{xC}_L
+z^zV$E@;&3zzFhmfo8Kzs{y+08QGyi?GdLeVu?!V?J@vo;>%jW`-(KI{@jdy8NVu7v
+zZ0NPN!w(O=D}L8$x>C3*C@*$z!0#xt>h0Rusg;kcc~FV~P%+~0qh4Y9$&Vi=-#Rbb
+z>o#?3`{E;+y8FYX->cVte`IR={;>G<H>5+Z*>$i_-8y%!_SCJXr`yl^F;DG#f?K^Z
+zB=kW!0E9t#mqS%5O)a#~^XI?c`J3d*e}1}q>ek)e<=OG~w>R(U|2cE(;ajeA_wL;r
+zwq6n(?x1W7#vlWnI@_)-?NXC}XSe=u)k@*Cv`~+q?+$J~bA5IFrrtw5ppZt?X`squ
+z?zSXuG55eV{jcr5-!0d_bwKmS%jL(n&IeV5>mfM=qzr_?2}+39a5B@mpP!{8`=xvT
+z&G=EfX6;_PkJ*;Cw!E$q5ch!G0mIKut<qIc+JEQblAPrK;AjEYH=vY-4TJpwD;8ih
+z%q(;o6j<0WHiI1+wy+{97m!cREDVi4U}IrxyOoo;ngLYWW5eL08WcV-%$;>r?1Pf)
+zM!Rj?U%#)?@eg|g33rfYxZ=4F<bMha{%oCjzwY<WZ`FH#KC_;?^M2&rcBF~`uK1yf
+zl-RB2?dF^0wtqeS@y=cM>*#S0D*g(DcvbutWfnzw-!Ag6fBDPQ8mWNC8nU1eMh{gG
+z9~7!95|2WB@$S^tDNj$HS`=rDNDiO?1YwGrU?u17ccvK`O<h|P1v1Ce)z4*}Q$iB}
+Dfh=YK
+
+literal 0
+HcmV?d00001
+
+diff --git a/overlay-termorola-art/packages/apps/SetupWizard/res/drawable-nodpi/termorola_welcome.png b/overlay-termorola-art/packages/apps/SetupWizard/res/drawable-nodpi/termorola_welcome.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..071ae42c398806c33a960d2386abb018c9e078cc
+GIT binary patch
+literal 2672
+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
+L>gTe~DWM4f!-{*C
+
+literal 0
+HcmV?d00001
+
+diff --git a/overlay-termorola-art/packages/apps/SetupWizard/res/drawable/logo.xml b/overlay-termorola-art/packages/apps/SetupWizard/res/drawable/logo.xml
+new file mode 100644
+index 0000000..9429453
+--- /dev/null
++++ b/overlay-termorola-art/packages/apps/SetupWizard/res/drawable/logo.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Termorola: the setup wizard's welcome and finish art is the pixel-art character and wordmark
++     (rendered by termorola's branding/generate_assets.py). No filtering or antialiasing, so the
++     pixels stay sharp at any scale the layout applies.
++-->
++<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
++    android:src="@drawable/termorola_welcome"
++    android:filter="false"
++    android:antialias="false"
++    android:dither="false" />
+diff --git a/rhine.mk b/rhine.mk
+index 66299ff..03c5c96 100644
+--- a/rhine.mk
++++ b/rhine.mk
+@@ -23,6 +23,9 @@ COMMON_PATH := device/sony/rhine-common
+ DEVICE_PACKAGE_OVERLAYS += $(COMMON_PATH)/overlay
+ # Termorola name in Settings, setup wizard, Updater (generated by termorola's scripts/mkoverlay.py)
+ DEVICE_PACKAGE_OVERLAYS += $(COMMON_PATH)/overlay-termorola
++# Termorola art in the setup wizard (rendered by termorola's branding/generate_assets.py;
++# separate from overlay-termorola, which mkoverlay.py regenerates from scratch)
++DEVICE_PACKAGE_OVERLAYS += $(COMMON_PATH)/overlay-termorola-art
+ 
+ # Permissions
+ PRODUCT_COPY_FILES += \
