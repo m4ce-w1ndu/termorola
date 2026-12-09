@@ -171,10 +171,12 @@ def write_bootanimation(path, part0, part1):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     desc = f"{W} {H} {FPS}\nc 1 0 part0\np 0 0 part1\n"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:   # stored: bootanimation mmaps it
-        z.writestr("desc.txt", desc)
+        def put(name, data):            # fixed dates: the same frames give the same zip
+            z.writestr(zipfile.ZipInfo(name, date_time=(2009, 1, 1, 0, 0, 0)), data)
+        put("desc.txt", desc)
         for name, frames in (("part0", part0), ("part1", part1)):
             for i, f in enumerate(frames):
-                z.writestr(f"{name}/{i:05d}.png", to_png(f))
+                put(f"{name}/{i:05d}.png", to_png(f))
     print(f"{path}: {os.path.getsize(path) // 1024} KiB, {len(part0)}+{len(part1)} frames")
 
 
@@ -204,10 +206,13 @@ def write_logo_assets(out):
 
 
 # --- setup wizard welcome art ----------------------------------------------------------------------
-# The welcome ImageView is full width (720 px on amami) with adjustViewBounds, so a 720 px wide
-# image is shown 1:1. 5x sprite (160x280) and 5x wordmark side by side, transparent background;
-# the wordmark colour follows the theme (dark text in light mode, light text in dark mode).
-WELCOME_W, WELCOME_H, WELCOME_K = 720, 360, 5
+# The welcome screen's ImageView (match_parent, adjustViewBounds, centerCrop) measures 656x328 px on
+# amami (uiautomator bounds [32,90][688,418]), and centerCrop scales the image to the view's width:
+# a 656 px wide image is shown 1:1, so the 5x pixels stay uniform. 5x sprite (160x280) and 5x
+# wordmark side by side, transparent background; the wordmark colour follows the theme (dark text
+# in light mode, light text in dark mode). The finish screen shows the same drawable with fitCenter
+# in a padded view (552 px wide), so it is scaled there.
+WELCOME_W, WELCOME_H, WELCOME_K = 656, 328, 5
 
 
 def welcome_art(text_color):
