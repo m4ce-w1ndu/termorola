@@ -1,4 +1,4 @@
-From 144ec19917f923ed628341728acc66209be0ade2 Mon Sep 17 00:00:00 2001
+From 4596e04824cdb657d19cbe5052d19764c0ba2848 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 23:08:02 +0100
 Subject: [PATCH] msm8974-common: let RenderEngine use external images on

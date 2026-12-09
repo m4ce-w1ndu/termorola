@@ -1,4 +1,4 @@
-From 83b1ac064249e594fff56527eeef321406ac52d5 Mon Sep 17 00:00:00 2001
+From 854516af4c202fcd92130c19a56eee80b0408207 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 13:27:00 +0100
 Subject: [PATCH] build: BOARD_RAMDISK_USE_LZMA for legacy .lzma ramdisks

@@ -1,4 +1,4 @@
-From ac694f0cb5d13d3f535b60f5b8793afd588b9e31 Mon Sep 17 00:00:00 2001
+From 644739b012e5bfa7b465ef43b542d32445d26ade Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 23:55:50 +0100
 Subject: [PATCH] recovery: give mke2fs its config when formatting ext4

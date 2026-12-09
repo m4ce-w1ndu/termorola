@@ -1,4 +1,4 @@
-From 562207098a64df08adc652f9d3e8ff0df166fdca Mon Sep 17 00:00:00 2001
+From 9a4d7d7820ae66249935f470d01db65ef81edbad Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 23:38:00 +0100
 Subject: [PATCH] rhine-common: name the shims in the blobs (patchelf

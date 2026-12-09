@@ -1,4 +1,4 @@
-From eb090edc8a4fc9bd9cb66eb5cd14b1be7f3353bf Mon Sep 17 00:00:00 2001
+From 15d3d941db41d68245a2974d4217faf069897f31 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 13:27:00 +0100
 Subject: [PATCH] amami: recovery partition size is FOTAKernel's 16 MiB

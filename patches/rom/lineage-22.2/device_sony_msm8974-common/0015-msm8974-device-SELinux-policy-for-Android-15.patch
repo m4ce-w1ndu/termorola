@@ -1,4 +1,4 @@
-From 25ebfc73dc967ae5a69a416930b8793a2152c4d6 Mon Sep 17 00:00:00 2001
+From a0f8633ba0d4a7cb2304d050bc5ce4e9fadee72e Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 09:59:54 +0100
 Subject: [PATCH] msm8974: device SELinux policy for Android 15

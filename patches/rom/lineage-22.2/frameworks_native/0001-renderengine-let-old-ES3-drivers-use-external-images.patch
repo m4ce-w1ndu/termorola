@@ -1,4 +1,4 @@
-From e2d7b760da0001624b2fce2c59e8a3524dcc915f Mon Sep 17 00:00:00 2001
+From a81576807574f5424e6b42e60bf8dcec3eb46a80 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Sun, 6 Dec 2026 23:08:02 +0100
 Subject: [PATCH] renderengine: let old ES3 drivers use external images (ESSL

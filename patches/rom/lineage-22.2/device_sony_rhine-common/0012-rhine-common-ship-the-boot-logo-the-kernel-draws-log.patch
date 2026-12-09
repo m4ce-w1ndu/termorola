@@ -1,4 +1,4 @@
-From faddde24bcb61ea60201d70ecb9ab7558f42f466 Mon Sep 17 00:00:00 2001
+From fe005fb10844bc54f928e2033a53a4fdb41a7b19 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 00:21:40 +0100
 Subject: [PATCH] rhine-common: ship the boot logo the kernel draws (/logo.rle)

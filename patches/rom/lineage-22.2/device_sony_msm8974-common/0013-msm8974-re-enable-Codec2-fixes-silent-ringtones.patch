@@ -1,4 +1,4 @@
-From 2dcbb8c3cdd292bec17112b61340ef430daaeb29 Mon Sep 17 00:00:00 2001
+From d0af6ddf86ffe36d133bfadd550a0bec031f976c Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 02:04:35 +0100
 Subject: [PATCH] msm8974: re-enable Codec2 (fixes silent ringtones)

@@ -1,0 +1,84 @@
+From d3ebb4d897150c03cf643713fa018a20e97721ed Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:27:47 +0100
+Subject: [PATCH] rhine-common: create /data/credmgr from init so credmgrd
+ starts
+
+credmgrfirstboot.sh created /data/credmgr itself. Android 15's policy
+lets only init create directories in /data, so the mkdir was denied
+(avc: denied { write } scontext=u:r:credmgrd:s0
+tcontext=u:object_r:system_data_root_file:s0), the script exited before
+setting sys.credmgrdready, and credmgrd never ran.
+
+Without credmgrd, Sony's camera stack can't get its credentials:
+- every preview frame logs "excal_focus_stats_conv: Aft Process Fail
+  <-101>" (448 in 16 s) and autofocus never locks, so tap to focus does
+  nothing;
+- Chokoball post-processing fails ("ckb preCompile fail. keymgr credmgr
+  generic error") and a still capture never completes: "no JPEG from
+  HAL1" after the adapter's 8 s timeout, after which the session wedges.
+
+init now creates the directory (file_contexts already labels it
+credmgrd_data_file); the script only stages CredentialManagerData when
+there is no database yet, as before.
+
+Tested on amami (22.2 release build, enforcing) by preparing the
+directory the way init now does and starting credmgrd: 0 AF failures,
+tap to focus sets focus-areas, StartAutoLock -> AutoLockDone in 0.77 s;
+rear 20.7 MP capture 1.67 s from TakeSnapshot to JPEG (was: no JPEG
+after 8 s); front capture ~0.5 s.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ rootdir/init.camera.rc                        |  5 +++++
+ rootdir/system/vendor/bin/credmgrfirstboot.sh | 19 ++++---------------
+ 2 files changed, 9 insertions(+), 15 deletions(-)
+
+diff --git a/rootdir/init.camera.rc b/rootdir/init.camera.rc
+index 1807942..27a0942 100644
+--- a/rootdir/init.camera.rc
++++ b/rootdir/init.camera.rc
+@@ -53,6 +53,11 @@ on post-fs-data
+     setprop init.taimport.ready true
+     # taimport ready, use this as trigger for multi-cdf-symlinker
+ 
++    # SONY: Credential manager data. Created here because Android 15 lets only
++    # init create directories in /data (credmgrfirstboot.sh used to, and failed:
++    # without credmgrd, Sony's autofocus and still capture don't work)
++    mkdir /data/credmgr 0770 system system
++
+     # create credmgrinit log file
+     # Actually, no need, because it will be created by credmgrfirstboot.sh
+     # touch /cache/credmgr.log
+diff --git a/rootdir/system/vendor/bin/credmgrfirstboot.sh b/rootdir/system/vendor/bin/credmgrfirstboot.sh
+index 3b3ade9..fb01eb4 100644
+--- a/rootdir/system/vendor/bin/credmgrfirstboot.sh
++++ b/rootdir/system/vendor/bin/credmgrfirstboot.sh
+@@ -25,22 +25,11 @@ find $CREDFOLDER -group system -type f -name "credmgr.db" >> $LOG
+ 
+ 
+ if [ "x$CREDMGRCNT" == "x0" ]; then
+-	# If /data/credmgr exist remove it
++	# No database yet: stage the initial data for credmgrd to import.
++	# /data/credmgr itself is created by init (init.camera.rc): Android 15's
++	# SELinux policy lets only init create directories in /data, so this
++	# script no longer moves or recreates it.
+ 	echo "CREDINIT: Dont match"
+-	if [ -d "$CREDFOLDER" ]; then
+-		echo "CREDINIT: Drop old credmgrdata"
+-		mv -vf $CREDFOLDER ${CREDFOLDER}.$(date +"%Y-%m-%d")  >> $LOG 2>&1
+-	fi
+-	# Put binary into /cache
+-	mkdir $CREDFOLDER >> $LOG 2>&1
+-	F_ERR $? "mkdir $CREDFOLDER"
+-	# Set perms on folder
+-	chown system:system $CREDFOLDER >> $LOG 2>&1
+-	F_ERR $? "chown $CREDFOLDER"
+-	chmod 770 $CREDFOLDER >> $LOG 2>&1
+-	F_ERR $? "chmod 770"
+-	chcon u:object_r:credmgrd_data_file:s0 $CREDFOLDER >> $LOG 2>&1
+-	F_ERR $? "chcon $CREDFOLDER"
+ 	echo "CREDINIT: cp initial file" >> $LOG 2>&1
+ 	cp -v /system/vendor/CredentialManagerData /cache/CredentialManagerData >> $LOG 2>&1
+ 	F_ERR $? "copy CredentialManagerData"

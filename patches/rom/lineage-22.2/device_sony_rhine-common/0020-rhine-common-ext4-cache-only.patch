@@ -1,4 +1,4 @@
-From 6c7b41a07f64e7911e00e3b208384d25aaa1bcf8 Mon Sep 17 00:00:00 2001
+From 7275e02ef238a6ed7483abb2eac173ecab16a366 Mon Sep 17 00:00:00 2001
 From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 23:36:53 +0100
 Subject: [PATCH] rhine-common: ext4 /cache only
