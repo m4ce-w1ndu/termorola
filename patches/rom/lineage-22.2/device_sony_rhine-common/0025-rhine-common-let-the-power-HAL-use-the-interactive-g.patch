@@ -1,0 +1,36 @@
+From 8db01c4e51726d26634d1ed51372c145ded803b2 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 12:51:21 +0100
+Subject: [PATCH] rhine-common: let the power HAL use the interactive
+ governor's boosts
+
+The boost, boostpulse and boostpulse_duration nodes belong to root and
+exist only once the interactive governor runs, so hand them to the
+system user (the power HAL's) right after the governor is set up, and
+start with a 200 ms pulse. Used by msm8974-common's libpower_msm8974.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ rootdir/init.qcom.power.rc | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/rootdir/init.qcom.power.rc b/rootdir/init.qcom.power.rc
+index deab59d..ec1b663 100644
+--- a/rootdir/init.qcom.power.rc
++++ b/rootdir/init.qcom.power.rc
+@@ -65,6 +65,15 @@ on property:sys.boot_completed=1
+     write /sys/devices/system/cpu/cpufreq/interactive/min_sample_time 40000
+     write /sys/devices/system/cpu/cpufreq/interactive/timer_rate 30000
+     write /sys/devices/system/cpu/cpufreq/interactive/sampling_down_factor 100000
++    # Touch and launch boosts from the power HAL (msm8974-common power/power-8974.c).
++    # These nodes exist only once the interactive governor runs, so set them up here.
++    write /sys/devices/system/cpu/cpufreq/interactive/boostpulse_duration 200000
++    chown system system /sys/devices/system/cpu/cpufreq/interactive/boost
++    chown system system /sys/devices/system/cpu/cpufreq/interactive/boostpulse
++    chown system system /sys/devices/system/cpu/cpufreq/interactive/boostpulse_duration
++    chmod 0664 /sys/devices/system/cpu/cpufreq/interactive/boost
++    chmod 0220 /sys/devices/system/cpu/cpufreq/interactive/boostpulse
++    chmod 0664 /sys/devices/system/cpu/cpufreq/interactive/boostpulse_duration
+     write /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 300000
+     write /sys/devices/system/cpu/cpu1/cpufreq/scaling_min_freq 300000
+     write /sys/devices/system/cpu/cpu2/cpufreq/scaling_min_freq 300000

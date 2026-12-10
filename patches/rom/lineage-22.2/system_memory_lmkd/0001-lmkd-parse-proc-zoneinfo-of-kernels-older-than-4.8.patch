@@ -1,0 +1,123 @@
+From 736a2dd3928b3a88dedd4958f1fd37874e1e5a47 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 12:50:47 +0100
+Subject: [PATCH] lmkd: parse /proc/zoneinfo of kernels older than 4.8
+
+Kernels before 4.8 print no "per-node stats" section and count file pages
+per zone. The parser skipped every zone while waiting for that section,
+then failed: on the 3.4 kernel of the Xperia Z1 Compact every memory
+pressure event logged "/proc/zoneinfo parse error" and "Failed to get
+free memory!" (about 350 times in four minutes) and lmkd never killed
+anything, leaving memory to the kernel's last-resort killer.
+
+When the file has no per-node stats, treat each "Node N" as a node and
+add the zones' nr_inactive_file and nr_active_file into the node fields.
+The 4.8+ layout takes the existing path unchanged.
+
+Tested on the host with lmkd's own parser code: a 3.4-format file with
+Normal and HighMem zones fails before this change and parses after it
+(reserve and file page totals add up per zone); a 4.19-format file gives
+the same result as before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Id15a06e19fd180a3ae36a873404cdff1bb86293f
+---
+ lmkd.cpp | 53 +++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 51 insertions(+), 2 deletions(-)
+
+diff --git a/lmkd.cpp b/lmkd.cpp
+index 54129c7..7ea226e 100644
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -1749,7 +1749,12 @@ static void zoneinfo_parse_protection(char *buf, struct zoneinfo_zone *zone) {
+     zone->max_protection = max;
+ }
+ 
+-static int zoneinfo_parse_zone(char **buf, struct zoneinfo_zone *zone) {
++/*
++ * node_fields is set for kernels older than 4.8, which have no per-node stats and count
++ * file pages per zone: those zone counters are added up into the node's fields.
++ */
++static int zoneinfo_parse_zone(char **buf, struct zoneinfo_zone *zone,
++                               union zoneinfo_node_fields *node_fields) {
+     for (char *line = strtok_r(NULL, "\n", buf); line;
+          line = strtok_r(NULL, "\n", buf)) {
+         char *cp;
+@@ -1785,6 +1790,18 @@ static int zoneinfo_parse_zone(char **buf, struct zoneinfo_zone *zone) {
+             continue;
+         }
+ 
++        if (node_fields) {
++            match_res = match_field(cp, ap, zoneinfo_node_field_names, ZI_NODE_FIELD_COUNT,
++                &val, &field_idx);
++            if (match_res == PARSE_FAIL) {
++                return false;
++            }
++            if (match_res == PARSE_SUCCESS) {
++                node_fields->arr[field_idx] += val;
++                continue;
++            }
++        }
++
+         match_res = match_field(cp, ap, zoneinfo_zone_field_names, ZI_ZONE_FIELD_COUNT,
+             &val, &field_idx);
+         if (match_res == PARSE_FAIL) {
+@@ -1851,6 +1868,7 @@ static int zoneinfo_parse(struct zoneinfo *zi) {
+     struct zoneinfo_node *node = NULL;
+     int node_idx = 0;
+     int zone_idx = 0;
++    bool legacy;
+ 
+     memset(zi, 0, sizeof(struct zoneinfo));
+ 
+@@ -1858,10 +1876,41 @@ static int zoneinfo_parse(struct zoneinfo *zi) {
+         return -1;
+     }
+ 
++    /* Kernels before 4.8 have no per-node stats section at all */
++    legacy = strstr(buf, NODE_STATS_MARKER) == NULL;
++
+     for (line = strtok_r(buf, "\n", &save_ptr); line;
+          line = strtok_r(NULL, "\n", &save_ptr)) {
+         int node_id;
+         if (sscanf(line, "Node %d, zone %" STRINGIFY(LINE_MAX) "s", &node_id, zone_name) == 2) {
++            if (legacy) {
++                if (!node || node->id != node_id) {
++                    /* new node is found */
++                    if (node) {
++                        node->zone_count = zone_idx + 1;
++                        node_idx++;
++                        if (node_idx == MAX_NR_NODES) {
++                            ALOGE("%s parse error", file_data.filename);
++                            return -1;
++                        }
++                    }
++                    node = &zi->nodes[node_idx];
++                    node->id = node_id;
++                    zone_idx = 0;
++                } else {
++                    /* new zone is found */
++                    zone_idx++;
++                    if (zone_idx == MAX_NR_ZONES) {
++                        ALOGE("%s parse error", file_data.filename);
++                        return -1;
++                    }
++                }
++                if (!zoneinfo_parse_zone(&save_ptr, &node->zones[zone_idx], &node->fields)) {
++                    ALOGE("%s parse error", file_data.filename);
++                    return -1;
++                }
++                continue;
++            }
+             if (!node || node->id != node_id) {
+                 line = strtok_r(NULL, "\n", &save_ptr);
+                 if (strncmp(line, NODE_STATS_MARKER, strlen(NODE_STATS_MARKER)) != 0) {
+@@ -1893,7 +1942,7 @@ static int zoneinfo_parse(struct zoneinfo *zi) {
+                 /* new zone is found */
+                 zone_idx++;
+             }
+-            if (!zoneinfo_parse_zone(&save_ptr, &node->zones[zone_idx])) {
++            if (!zoneinfo_parse_zone(&save_ptr, &node->zones[zone_idx], NULL)) {
+                 ALOGE("%s parse error", file_data.filename);
+                 return -1;
+             }

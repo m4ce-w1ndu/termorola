@@ -1,0 +1,160 @@
+From 68282874aa795ed0d7b0cc0147526d958b4efefc Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 12:51:05 +0100
+Subject: [PATCH] msm8974: touch and launch boosts through the interactive
+ governor
+
+The QTI power HAL sends every boost to Qualcomm's perf HAL with
+perf_hint(), which msm8974's libqti-perfd-client.so doesn't export, so
+each one failed ("Failed process_boost for boost_handle", "Failed to
+perform launch boost"): touches and app launches got no CPU boost beyond
+the kernel's 40 ms input boost.
+
+libpower_msm8974 overrides the two hints through the HAL's
+BOARD_POWER_CUSTOM_BOARD_LIB hook, with no perf daemon involved:
+- interaction: boostpulse (hispeed_freq for 200 ms)
+- launch: a 3 s pulse, ended early by "boost 0" when the launch ends
+rhine-common's init.qcom.power.rc hands the nodes to the HAL's user.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ BoardConfigCommon.mk          |  2 +
+ power/Android.bp              | 16 +++++++
+ power/power-8974.c            | 81 +++++++++++++++++++++++++++++++++++
+ sepolicy/hal_power_default.te |  2 +
+ 4 files changed, 101 insertions(+)
+ create mode 100644 power/Android.bp
+ create mode 100644 power/power-8974.c
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 34b4792..5b1ab00 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -142,6 +142,8 @@ BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE := ext4
+ 
+ # Power
+ TARGET_USES_INTERACTION_BOOST := true
++# Touch and launch boosts through the interactive governor (power/power-8974.c)
++BOARD_POWER_CUSTOM_BOARD_LIB := libpower_msm8974
+ 
+ # SELinux
+ include device/qcom/sepolicy-legacy/sepolicy.mk
+diff --git a/power/Android.bp b/power/Android.bp
+new file mode 100644
+index 0000000..cfeeef6
+--- /dev/null
++++ b/power/Android.bp
+@@ -0,0 +1,16 @@
++// Touch and app-launch CPU boosts for the QTI power HAL on msm8974.
++// Linked into android.hardware.power-service-qti via BOARD_POWER_CUSTOM_BOARD_LIB.
++cc_library_static {
++    name: "libpower_msm8974",
++    vendor: true,
++    srcs: ["power-8974.c"],
++    header_libs: [
++        "libhardware_headers",
++        "qti_powerhal_headers",
++    ],
++    shared_libs: ["liblog"],
++    cflags: [
++        "-Wall",
++        "-Werror",
++    ],
++}
+diff --git a/power/power-8974.c b/power/power-8974.c
+new file mode 100644
+index 0000000..479b9e7
+--- /dev/null
++++ b/power/power-8974.c
+@@ -0,0 +1,81 @@
++/*
++ * Touch and app-launch boosts for msm8974, through the interactive governor.
++ *
++ * The QTI power HAL sends every boost to Qualcomm's perf HAL with perf_hint(),
++ * which msm8974's libqti-perfd-client.so doesn't have, so all boosts failed
++ * ("Failed process_boost for boost_handle", "Failed to perform launch boost").
++ * The kernel's interactive governor can boost by itself:
++ *   boostpulse           jump to hispeed_freq for boostpulse_duration
++ *   boost = 0            end the current pulse
++ * init.qcom.power.rc hands these nodes to the system user the HAL runs as.
++ */
++
++#define LOG_TAG "QTI PowerHAL"
++
++#include <pthread.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <time.h>
++
++#include <hardware/power.h>
++#include <log/log.h>
++
++#include "power-common.h"
++#include "utils.h"
++
++#define INTERACTIVE "/sys/devices/system/cpu/cpufreq/interactive/"
++#define BOOSTPULSE INTERACTIVE "boostpulse"
++#define BOOSTPULSE_DURATION INTERACTIVE "boostpulse_duration"
++#define BOOST INTERACTIVE "boost"
++
++/* Microseconds, as boostpulse_duration takes them */
++#define INTERACTION_BOOST_US "200000"
++#define LAUNCH_BOOST_US "3000000"
++#define LAUNCH_BOOST_MS 3000
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static int64_t launch_until_ms;
++
++static int64_t now_ms(void) {
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static void interaction_boost(void) {
++    pthread_mutex_lock(&lock);
++    /* A pulse would cut a running launch boost short: the kernel keeps one end time. */
++    if (now_ms() >= launch_until_ms) {
++        sysfs_write(BOOSTPULSE, "1");
++    }
++    pthread_mutex_unlock(&lock);
++}
++
++static void launch_boost(bool start) {
++    pthread_mutex_lock(&lock);
++    if (start) {
++        /* The pulse length is read when the pulse starts, so restore it right away. */
++        sysfs_write(BOOSTPULSE_DURATION, LAUNCH_BOOST_US);
++        sysfs_write(BOOSTPULSE, "1");
++        sysfs_write(BOOSTPULSE_DURATION, INTERACTION_BOOST_US);
++        launch_until_ms = now_ms() + LAUNCH_BOOST_MS;
++    } else if (now_ms() < launch_until_ms) {
++        /* Launch finished early: end the pulse instead of holding it for 3 s. */
++        sysfs_write(BOOST, "0");
++        launch_until_ms = 0;
++    }
++    pthread_mutex_unlock(&lock);
++}
++
++int power_hint_override(power_hint_t hint, void* data) {
++    switch (hint) {
++        case POWER_HINT_INTERACTION:
++            interaction_boost();
++            return HINT_HANDLED;
++        case POWER_HINT_LAUNCH:
++            launch_boost(data != NULL);
++            return HINT_HANDLED;
++        default:
++            return HINT_NONE;
++    }
++}
+diff --git a/sepolicy/hal_power_default.te b/sepolicy/hal_power_default.te
+index 28ddd11..64975ba 100644
+--- a/sepolicy/hal_power_default.te
++++ b/sepolicy/hal_power_default.te
+@@ -3,3 +3,5 @@ allow hal_power_default sysfs_touch:file rw_file_perms;
+ allow hal_power_default mpctl_data_file:dir search;
+ allow hal_power_default mpctl_data_file:sock_file w_file_perms;
+ allow hal_power_default sysfs:file write;
++# Touch and launch boosts: /sys/devices/system/cpu/cpufreq/interactive/boost*
++allow hal_power_default sysfs_devices_system_cpu:file rw_file_perms;

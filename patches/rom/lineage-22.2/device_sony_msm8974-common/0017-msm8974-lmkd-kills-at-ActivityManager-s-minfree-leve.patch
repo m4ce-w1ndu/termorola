@@ -1,0 +1,34 @@
+From 1b87ab17cc6f9746cb024a9950bd7d0db161fe54 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 12:51:05 +0100
+Subject: [PATCH] msm8974: lmkd kills at ActivityManager's minfree levels
+
+3.4 has no PSI, so lmkd falls back to vmpressure events. Its default
+vmpressure policy kills down to foreground apps (oom_score_adj 0) on
+"critical" events, which old kernels raise readily under reclaim.
+ro.lmk.use_minfree_levels makes it kill by free memory and file cache
+against ActivityManager's minfree levels instead, as the kernel's
+lowmemorykiller did on 18.1. Needs lmkd's pre-4.8 zoneinfo fix.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ systemprop.mk | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/systemprop.mk b/systemprop.mk
+index a9fa570..867b0fc 100644
+--- a/systemprop.mk
++++ b/systemprop.mk
+@@ -87,6 +87,12 @@ PRODUCT_PROPERTY_OVERRIDES += \
+     dalvik.vm.dex2oat-threads=2 \
+     dalvik.vm.image-dex2oat-threads=4
+ 
++# Low memory killer. 3.4 has no PSI, so lmkd runs on vmpressure events; kill at
++# ActivityManager's free-memory levels, as the kernel's lowmemorykiller did up to 18.1,
++# instead of down to foreground apps on every "critical" vmpressure event.
++PRODUCT_PROPERTY_OVERRIDES += \
++    ro.lmk.use_minfree_levels=true
++
+ # GPS
+ PRODUCT_PROPERTY_OVERRIDES += \
+     persist.gps.qc_nlp_in_use=0 \

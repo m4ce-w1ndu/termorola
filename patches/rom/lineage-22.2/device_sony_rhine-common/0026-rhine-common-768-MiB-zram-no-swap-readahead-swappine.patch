@@ -1,0 +1,45 @@
+From ee6e0d4ad3ca20c94fa1d90b7ea3fb431dc38389 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 12:51:21 +0100
+Subject: [PATCH] rhine-common: 768 MiB zram, no swap readahead, swappiness 100
+
+With 1.7 GB usable, a bigger lz4 zram lets more cached apps survive
+before the low memory killer reaches them; it costs RAM only as it fills
+(about a third of the swapped size with lz4). page-cluster 0 stops
+reading 8 pages per zram fault, and swappiness 100 swaps anonymous pages
+as readily as it drops file cache, so app code stays in memory instead
+of being re-read from eMMC. Not measured on the phone yet:
+scripts/collect-perf.sh records swap use and kills for comparison.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ rootdir/fstab.qcom             | 2 +-
+ rootdir/init.msm8974-common.rc | 4 ++++
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/rootdir/fstab.qcom b/rootdir/fstab.qcom
+index a477ff6..540be35 100644
+--- a/rootdir/fstab.qcom
++++ b/rootdir/fstab.qcom
+@@ -20,5 +20,5 @@
+ 
+ /devices/msm_sdcc.2/mmc_host*                      auto       auto  defaults  voldmanaged=sdcard1:auto,encryptable=userdata
+ /devices/platform/xhci-hcd/usb*                    auto       auto  defaults  voldmanaged=usb:auto
+-/dev/block/zram0                                   none       swap  defaults  zramsize=536870912,max_comp_streams=4,notrim
++/dev/block/zram0                                   none       swap  defaults  zramsize=805306368,max_comp_streams=4,notrim
+ 
+diff --git a/rootdir/init.msm8974-common.rc b/rootdir/init.msm8974-common.rc
+index fbdab59..1f73b0d 100644
+--- a/rootdir/init.msm8974-common.rc
++++ b/rootdir/init.msm8974-common.rc
+@@ -341,6 +341,10 @@ on post-fs-data
+ on property:sys.boot_completed=1
+     # Enable ZRAM on boot_complete
+     swapon_all fstab.qcom
++    # zram reads are cheap: no swap readahead, and swap anon pages as readily as
++    # dropping file cache, so app code stays resident instead of being re-read
++    write /proc/sys/vm/page-cluster 0
++    write /proc/sys/vm/swappiness 100
+ 
+ # QMUX must be in multiple groups to support external process connections
+ service qmuxd /system/vendor/bin/qmuxd
