@@ -1,0 +1,42 @@
+From 94dc2dd7890b99ca67d4a1bf66b9f1d7d78c311a Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 03:07:12 +0100
+Subject: [PATCH] rhine-common: mount system by its real path after a full OTA
+
+FullOTA_InstallEnd mounted /dev/block/bootdevice/by-name/system. That
+symlink is made by init.msm8974-common.rc in Android but not in the
+recovery, so the mount failed, the following unmount("/mnt/system")
+aborted the script, and every full OTA reported "Install completed
+with status 1" after it had already written system and boot. Seen when
+sideloading 22.2-20261209 on amami (recovery last_log):
+
+  mount: Failed to mount /dev/block/bootdevice/by-name/system at
+         /mnt/system: No such file or directory
+  Failed to unmount /mnt/system: No such volume
+  script aborted (no error message)
+
+Use /dev/block/platform/msm_sdcc.1/by-name/system, the path the same
+script already writes system and boot through. This works with any
+installed recovery, including the 22.2-20261208 one that Updater
+installs run in. The variant scripts (c6x02.sh, c6806.sh) are no-ops on
+amami: its system has no c6x02/ or c6806/ firmware folders.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018fL5pVJFhADdran6KN7zGD
+---
+ releasetools.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/releasetools.py b/releasetools.py
+index d317868..7f2ba48 100644
+--- a/releasetools.py
++++ b/releasetools.py
+@@ -17,7 +17,7 @@
+ #
+ 
+ def FullOTA_InstallEnd(info):
+-  info.script.AppendExtra('mount("ext4", "EMMC", "/dev/block/bootdevice/by-name/system", "/mnt/system");');
++  info.script.AppendExtra('mount("ext4", "EMMC", "/dev/block/platform/msm_sdcc.1/by-name/system", "/mnt/system");');
+   info.script.AppendExtra('run_program("/tmp/install/bin/c6x02.sh");')
+   info.script.AppendExtra('run_program("/tmp/install/bin/c6806.sh");')
+   info.script.AppendExtra('unmount("/mnt/system");');
