@@ -1,12 +1,26 @@
-# Handoff: back to the desktop (state on 2026-12-08)
+# Handoff: desktop (state on 2026-12-10)
 
 ## Start here
 
-**Release 22.2-20261208** is built and signed on the laptop (`out/release/20261208/`, not in git) and
-uploaded to GitHub (see "Releases" below). Its system is identical to what's on the test phone right
-now (build 9 + the recovery fix). Everything is committed, exported to `patches/` and pushed.
+The desktop is now the build machine: release keys are in `~/.android-certs/termorola` (cert checked),
+`gh` is logged in, `src/` branches were recreated from `patches/` and are the source of truth again.
 
-The phone (D5503, serial `CB5A25KP7B`) runs the installed release: adb off, as a release should be.
+**Release 22.2-20261209** is a GitHub **draft** (not public yet; `updater/amami.json.next` holds its
+entry). Built and signed on the desktop (`out/release/20261209/`, not in git). New in it:
+- `credmgrd` starts (init creates `/data/credmgr`): Sony's autofocus and still capture work again.
+  Rear 20.7 MP shot 1.5 s, front 0.5 s, tap-to-focus locks in ~0.4 s.
+- Pixel-art character in the boot animation and setup wizard (`branding/README.md`).
+- The full OTA no longer ends with "status 1": its last step mounted
+  `/dev/block/bootdevice/...`, which recovery doesn't have. **22.2-20261208 has that bug too**
+  (installs still complete: system and boot are written before the failing step).
+  The broken first build is kept in `out/release/20261209-ota-status1/`.
+
+To do before `scripts/monthly.sh publish 20261209`: confirm on the phone that sideloading the fixed zip
+ends without "status 1" (`/cache/recovery/last_install` after boot; release builds need adb authorized).
+
+Camera adapter cleanups (fewer `set_parameters`, no per-frame allocations, AF state fixes) are in
+`out/camera-draft/*.patch`, deliberately not committed: measurements showed the adapter wasn't the
+bottleneck.
 
 ## Moving builds to the desktop
 
@@ -80,12 +94,13 @@ A dev build for debugging (adb on, insecure) is still `scripts/build22.sh` witho
 
 ## Next
 
-1. Integrate the crown logo (`branding/termorola-mark-crown.svg`, see `branding/README.md`) in the
-   setup wizard, boot animation and recovery. Decided 2026-12-08, for the next build.
-2. Make `test-release22.sh`'s debug RAM boot work end to end (or replace it with the user path).
-3. microG: `docs/plans/microg.md` (desktop, not started).
-4. Older follow-ups: netmgrd `fs_bpf_netd_shared`, hardware JPEG, zero-copy camera, rename leftover
-   "bonsai" names to termorola, calls/SMS/data/Bluetooth/GPS testing, RAM baseline.
+1. Verify the fixed OTA on the phone, then publish 22.2-20261209.
+2. Camera: an intermittent cameraserver hang at startup (seen once, not analysed); metering areas
+   are 0, so a tap doesn't move exposure; hardware JPEG (Sony's encoder libs are missing).
+3. Make `test-release22.sh`'s debug RAM boot work end to end (or replace it with the user path).
+4. microG: `docs/plans/microg.md` (not started).
+5. Older follow-ups: netmgrd `fs_bpf_netd_shared`, rename leftover "bonsai" names to termorola,
+   calls/SMS/data/Bluetooth/GPS testing, RAM baseline.
 
 ---
 

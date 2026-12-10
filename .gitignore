@@ -9,3 +9,4 @@ baseline/*/getprop.txt
 baseline/*/logcat-all.txt
 baseline/*/kallsyms.txt
 baseline/*/syms.txt
+__pycache__/
