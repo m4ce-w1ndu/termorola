@@ -1,0 +1,129 @@
+[CENTER][SIZE=6][B]Termorola[/B][/SIZE]
+[SIZE=4]Android 15 (LineageOS 22.2) for the Sony Xperia Z1 Compact (D5503, amami)[/SIZE]
+[SIZE=3]on the phone's original Linux 3.4 kernel[/SIZE]
+
+[IMG]https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/docs/screenshots/home.png[/IMG] [IMG]https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/docs/screenshots/quick-settings.png[/IMG] [IMG]https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/docs/screenshots/drawer.png[/IMG] [IMG]https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/docs/screenshots/settings.png[/IMG][/CENTER]
+
+[SIZE=4][B]Disclaimer[/B][/SIZE]
+[CODE]
+Your warranty is now void (if there was any left).
+This is an unofficial, experimental ROM. Flashing it erases your data and, in the worst case,
+can leave your phone unusable. You flash it at your own risk. I am not responsible for bricked
+devices, dead SD cards, or alarms that did not go off.
+[/CODE]
+
+[SIZE=4][B]Introduction[/B][/SIZE]
+The Z1 Compact officially stopped at Android 5.1. Termorola brings it to [B]Android 15[/B] by backporting the kernel features modern Android needs to the phone's original 3.4 kernel, and by bridging the gap between 2014-era Sony and Qualcomm blobs and Android 15. The goal is a lean, usable daily system for a small phone with 2 GB of RAM.
+
+[B]Status: early alpha, now in a public testing phase.[/B] It boots to a usable Android 15 in under a minute, but it is young. Read [I]What works[/I] before flashing.
+
+[SIZE=4][B]What works[/B][/SIZE]
+[LIST]
+[*]Boot: Android 15 to the home screen in under 50 seconds
+[*]Display, touch, GPU (Adreno 330)
+[*]Wi-Fi: WPA2 and WPA2/WPA3-transition networks, DHCP, internet
+[*]Audio: speaker, ringtones and notification sounds, microphone
+[*]Camera: rear (20.7 MP) and front, 30 fps preview, photos, autofocus, tap to focus, zoom, switching, flashlight
+[*]Video: 1080p H.264 recording with sound and hardware H.264 playback
+[*]Sensors: accelerometer, proximity, light
+[*]Vibration
+[*]Security: SELinux [B]enforcing[/B], adb off by default, builds signed with release keys
+[*]Monthly updates with Android's security patches, installed from Settings > System > Updater
+[/LIST]
+
+[SIZE=4][B]Not tested yet / not working[/B][/SIZE]
+[LIST]
+[*]Modem: the radio stack starts and talks to the modem, but [B]calls, SMS and mobile data are not tested yet[/B]
+[*]Bluetooth, GPS, FM radio, camera flash: not tested yet
+[*]Google apps: not included (microG is planned)
+[*]Google Camera: not supported (Sony's camera driver stack does not expose what it needs)
+[/LIST]
+Reports on any of these, working or not, are very welcome.
+
+[SIZE=4][B]What to test in the current build[/B][/SIZE]
+The latest build fixes Android's low-memory killer on this kernel (it could not read the kernel's memory statistics, so it never closed background apps), restores the CPU boosts on touch and app launch, and enlarges zram swap from 512 to 768 MB. These changes aim at smoother scrolling and fewer app reloads, and they have not had wide testing yet. Please report:
+[LIST]
+[*]stutters, and what you were doing when they happened
+[*]apps reloading when you switch back to them
+[*]apps or the launcher closing on their own
+[*]battery drain or heat
+[/LIST]
+
+[SIZE=4][B]How it works[/B][/SIZE]
+[SPOILER="Technical details"]
+[LIST]
+[*][B]Kernel 3.4 with backports:[/B] eBPF (the bpf() syscall, maps, bpffs, cgroup-bpf, xt_bpf, the SELinux bpf class) and a cgroup v2 compatibility layer, so Android 15's networking stack runs; FunctionFS async I/O for adb, IFA_FLAGS address messages for Wi-Fi DHCP, OFD locks, renameat2, and fixes for Android 15's memory-pressure daemon.
+[*][B]Camera:[/B] Sony's camera stack only speaks camera HAL1, which Android 15 no longer accepts. Termorola ships a HAL1 to HAL3 adapter that presents both cameras to Android as modern camera devices.
+[*][B]Graphics:[/B] Skia's ES2 shader fallback lets Android 15's renderer work with the 2016 Adreno driver.
+[*][B]Boot time:[/B] a small Rust daemon feeds the Snapdragon's hardware random number generator into the kernel's entropy pool. Without it, Android 15's crypto library waits about five minutes at every boot.
+[*][B]SELinux:[/B] enforcing, with Sony's device policies updated for Android 15 and every vendor service confined to its own domain.
+[*][B]Blobs:[/B] Sony's 2014 libraries get their missing symbols from shims.
+[/LIST]
+Android 15 is the ceiling: from Android 16 on, the network BPF loader refuses to run on a 32-bit kernel, and the Snapdragon 800 is 32-bit only.
+[/SPOILER]
+
+[SIZE=4][B]Installation[/B][/SIZE]
+Only for the [B]Sony Xperia Z1 Compact D5503 (amami)[/B]. It won't install on the Z1 (C6903), the Z3 Compact or any other model.
+
+[B]Before you start:[/B]
+[LIST]
+[*]Installing erases everything on the phone. Back up first.
+[*]Unlocking the bootloader permanently deletes Sony's DRM keys (TA partition). If you might go back to stock, back up TA [B]before[/B] unlocking.
+[*]Use [B]platform-tools 29.0.6[/B] exactly. This phone's bootloader hangs with recent fastboot versions.
+[/LIST]
+
+[B]Steps[/B] (full guide with troubleshooting: [URL=https://github.com/m4ce-w1ndu/termorola/blob/main/docs/INSTALL.md]INSTALL.md[/URL]):
+[LIST=1]
+[*]Unlock the bootloader with Sony's official unlock code.
+[*]Download the zip, the recovery image and SHA256SUMS from the latest release, and check the checksums.
+[*]Phone off, hold Volume Up while plugging in USB (blue LED = fastboot), then:
+[CODE]fastboot flash FOTAKernel termorola-22.2-<date>-amami-recovery.img[/CODE]
+[*]Boot the recovery: power on and press Volume Up repeatedly when the phone vibrates (or [I]fastboot boot[/I] the recovery image).
+[*][B]Factory reset > Format data/factory reset[/B] (first install, or when coming from another ROM or stock).
+[*][B]Apply update > Apply from ADB[/B], then:
+[CODE]adb sideload termorola-22.2-<date>-amami.zip[/CODE]
+adb may stop at about 47% or report "Total xfer: 1.00x". Both are normal.
+[*][B]Reboot system now.[/B] The first boot takes up to 10 minutes.
+[/LIST]
+
+[B]Updating:[/B] Settings > System > Updater, or sideload the new zip from the Termorola recovery [B]without[/B] wiping. Updates are full packages, so installing only the latest is fine.
+The in-system Updater has had an install bug fixed recently and still needs confirmation from testers. If an update fails, sideload the zip from recovery and tell me.
+
+[SIZE=4][B]Reporting bugs[/B][/SIZE]
+A report without logs is hard to act on. Please include:
+[LIST]
+[*]the build date (Settings > About phone)
+[*]what you did, what you expected, what happened
+[*]logs, from a Linux or macOS computer with adb (enable USB debugging in Developer options, no root needed):
+[CODE]curl -LO https://raw.githubusercontent.com/m4ce-w1ndu/termorola/main/scripts/collect-perf.sh
+bash collect-perf.sh          # right after a problem (a few seconds)
+bash collect-perf.sh bench    # performance run (~2 minutes, opens apps on its own)[/CODE]
+On Windows, or for non-performance bugs: [I]adb logcat -d > logcat.txt[/I]
+[/LIST]
+The archive and logcat contain your phone's logs, which can name your installed apps and Wi-Fi networks. [B]Send them by private message, not in this thread.[/B]
+
+[SIZE=4][B]Downloads[/B][/SIZE]
+[URL=https://github.com/m4ce-w1ndu/termorola/releases/latest]Latest release on GitHub[/URL]
+
+[SIZE=4][B]Source code[/B][/SIZE]
+[LIST]
+[*]ROM: [URL=https://github.com/m4ce-w1ndu/termorola]github.com/m4ce-w1ndu/termorola[/URL] (build scripts, manifests and every change as reviewable patch series)
+[*]Kernel: [URL=https://github.com/m4ce-w1ndu/termorola/tree/main/patches/kernel]patches/kernel[/URL] on top of [URL=https://github.com/lin18-microG/android_kernel_sony_msm8974/tree/mse_v1]lin18-microG/android_kernel_sony_msm8974 (mse_v1)[/URL]
+[/LIST]
+
+[SIZE=4][B]Credits[/B][/SIZE]
+[LIST]
+[*]LineageOS and AOSP
+[*]lin18-microG: the LineageOS 18.1 port for amami and its kernel
+[*]sony-togari-dev: the LineageOS 21 rhine/msm8974 device trees
+[*]LineageOS-UL (msm8974 CAF HALs), AICP, and everyone who kept the Sony rhine platform alive
+[*]acroreiser: the Lenovo A6010 kernel, donor of the 32-bit eBPF backport
+[/LIST]
+
+[SIZE=4][B]ROM information[/B][/SIZE]
+[B]ROM OS version:[/B] Android 15
+[B]ROM kernel:[/B] Linux 3.4
+[B]Based on:[/B] LineageOS 22.2
+[B]Status:[/B] Alpha
+[B]Security patch level:[/B] 2026-12-01
+[B]License:[/B] Apache 2.0 (Termorola's own code), GPL-2.0 (kernel)
