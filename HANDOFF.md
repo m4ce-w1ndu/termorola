@@ -95,6 +95,11 @@ A dev build for debugging (adb on, insecure) is still `scripts/build22.sh` witho
 ## Next
 
 1. Verify the fixed OTA on the phone, then publish 22.2-20261209.
+   Smoothness/RAM changes (2026-12-10, compile-checked only, not in 20261209): lmkd zoneinfo fix,
+   CPU boosts via the interactive governor, lmkd minfree levels, 768 MiB zram. On the phone, run
+   `scripts/collect-perf.sh bench` on 20261209 first, then on a build with them, and compare.
+   Also open: why lmkd doesn't use the in-kernel killer on 22.2 (it did on 18.1); lmk.txt in the
+   archive shows minfree's owner and label.
 2. Camera: an intermittent cameraserver hang at startup (seen once, not analysed); metering areas
    are 0, so a tap doesn't move exposure; hardware JPEG (Sony's encoder libs are missing).
 3. Make `test-release22.sh`'s debug RAM boot work end to end (or replace it with the user path).
