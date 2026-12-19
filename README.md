@@ -25,11 +25,11 @@ Android 15. The goal: a lean, usable daily system for a small phone with 2 GB of
 | Display, touch, GPU | yes (Adreno 330) |
 | Wi-Fi | connects (WPA2 and WPA2/WPA3-transition networks), DHCP, internet |
 | Audio | speaker playback, ringtones and notification sounds, microphone |
-| Camera | rear (20.7 MP) and front: preview at 30 fps, photos, autofocus, tap to focus, zoom, switching, flashlight; camera flash not tested yet |
+| Camera | rear (20.7 MP) and front: preview at 30 fps, photos, autofocus, tap to focus, zoom, switching, flash and flashlight |
 | Sensors | accelerometer, proximity, light |
 | Vibration | yes |
+| Bluetooth, GPS, FM radio | yes |
 | Modem | RIL starts and talks to the modem; calls, SMS and mobile data are **not tested yet** |
-| Bluetooth, GPS, FM radio | not tested yet |
 | Video recording | 1080p H.264 with sound (hardware encoder) |
 | Video playback | hardware H.264 decoding |
 | Security | SELinux **enforcing**, adb off by default, signed with release keys |
