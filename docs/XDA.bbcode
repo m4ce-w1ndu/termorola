@@ -42,8 +42,15 @@ The Z1 Compact officially stopped at Android 5.1. Termorola brings it to [B]Andr
 [/LIST]
 Reports on any of these, working or not, are very welcome.
 
-[SIZE=4][B]What to test in the current build[/B][/SIZE]
-The latest build fixes Android's low-memory killer on this kernel (it could not read the kernel's memory statistics, so it never closed background apps), restores the CPU boosts on touch and app launch, and enlarges zram swap from 512 to 768 MB. These changes aim at smoother scrolling and fewer app reloads, and they have not had wide testing yet. Please report:
+[SIZE=4][B]What's new in the current build (22.2-20261219)[/B][/SIZE]
+[LIST]
+[*][B]CPU & compiler tuning:[/B] built native userspace with [I]krait[/I] tuning (-mcpu=krait, VFPv4/NEON), interactive governor tuning, and duration-aware touch/fling CPU boosts.
+[*][B]Faster boot & app launches:[/B] disabled build-time UFFD GC (unsupported on kernel 3.4) so ART keeps prebuilt boot/system_server artifacts on /system instead of recompiling them onto /data, and pre-compiled core system apps (Settings, Aperture, Jelly, Contacts, Dialer, DeskClock, Glimpse, LatinIME).
+[*][B]Smoother scrolling:[/B] enabled Android 15 SurfaceFlinger triple-buffering and VSYNC phase offsets.
+[*][B]Storage, I/O & memory:[/B] dropped synchronous [I]discard[/I] on ext4 /data and /cache (relying on Android's idle fstrim), switched eMMC to the BFQ I/O scheduler with 128 KB post-boot read-ahead, and disabled Qualcomm's adaptive LMK so the killer follows ActivityManager's minfree levels.
+[*][B]Kernel & networking fixes:[/B] disabled MSM_RTB register trace logging and unused kernel profiling/debug overhead; fixed IPv6 egress BPF interface attribution and extended struct tcp_info to stop NetworkStack parsing errors.
+[/LIST]
+Please report:
 [LIST]
 [*]stutters, and what you were doing when they happened
 [*]apps reloading when you switch back to them
