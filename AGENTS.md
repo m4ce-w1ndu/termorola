@@ -16,6 +16,10 @@ project is and `patches/kernel/PLAN.md` for the kernel design before changing an
 - Prefer `fastboot boot` (RAM only) for kernel testing; flash only when testing the ROM itself.
 - Don't `pkill -f` on strings that also appear in your own command line (it kills your own shell).
   Use explicit PIDs.
+- **Release notes & testing claims**: never write "has not been tested on a phone yet", "Testing build",
+  or similar wording in release notes on your own initiative. If you do not know whether a build has
+  been tested on the phone, ask the user before publishing. Likewise, never claim a build has been
+  tested unless the user confirmed it.
 
 ## Environment
 
