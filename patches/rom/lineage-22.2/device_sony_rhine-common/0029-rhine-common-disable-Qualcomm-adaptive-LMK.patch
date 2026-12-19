@@ -1,0 +1,31 @@
+From 91c801b1c12d411e28affc9e34ddcb3d3d2a5d86 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:39:06 +0100
+Subject: [PATCH] rhine-common: disable Qualcomm adaptive LMK
+
+With 768 MiB LZ4 zram and ActivityManager minfree levels programmed by
+lmkd, Qualcomm's adaptive LMK (enable_adaptive_lmk=1, vmpressure_file_min
+207 MB) forced min_score_adj down to 353 on vmpressure spikes, killing
+cached/previous/home apps prematurely while hundreds of MB of zram were
+still free. Disable adaptive LMK so the killer follows minfree levels.
+---
+ rootdir/init.msm8974-common.rc | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/rootdir/init.msm8974-common.rc b/rootdir/init.msm8974-common.rc
+index 1f73b0d..fe382ce 100644
+--- a/rootdir/init.msm8974-common.rc
++++ b/rootdir/init.msm8974-common.rc
+@@ -58,9 +58,9 @@ on init
+ on fs
+     mount_all fstab.qcom
+ 
+-    # Adaptive LMK
+-    write /sys/module/lowmemorykiller/parameters/enable_adaptive_lmk 1
+-    write /sys/module/lowmemorykiller/parameters/vmpressure_file_min 53059
++    # Disable Qualcomm adaptive LMK: with 768 MiB zram + lmkd minfree levels,
++    # adaptive LMK prematurely shifts min_score_adj down to 353 on vmpressure spikes.
++    write /sys/module/lowmemorykiller/parameters/enable_adaptive_lmk 0
+ 
+ on early-boot
+     # set RLIMIT_MEMLOCK to 64MB

@@ -1,0 +1,32 @@
+From cc6571732ffa8d60447c4847c2a04b0653d6aaf3 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:38:43 +0100
+Subject: [PATCH] msm8974: configure Android 15 SurfaceFlinger triple-buffering
+ and VSYNC offsets
+
+Android 15 ignores the legacy BoardConfigCommon.mk variables
+(NUM_FRAMEBUFFER_SURFACE_BUFFERS, SF_VSYNC_EVENT_PHASE_OFFSET_NS,
+VSYNC_EVENT_PHASE_OFFSET_NS): dumpsys SurfaceFlinger showed
+NUM_FRAMEBUFFER_SURFACE_BUFFERS=2 with 1 ms app/SF phase offsets and
+21 ms median frame times during Settings scrolling.
+
+Set the Android 15 sysprops (max_frame_buffer_acquired_buffers=3,
+vsync_event_phase_offset_ns=2000000, vsync_sf_event_phase_offset_ns=6000000).
+---
+ systemprop.mk | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/systemprop.mk b/systemprop.mk
+index 867b0fc..b1c380a 100644
+--- a/systemprop.mk
++++ b/systemprop.mk
+@@ -44,6 +44,9 @@ PRODUCT_PROPERTY_OVERRIDES += \
+     debug.mdpcomp.logs=0 \
+     debug.renderengine.backend=gles \
+     ro.surface_flinger.prefer_external_images_over_es3=true \
++    ro.surface_flinger.max_frame_buffer_acquired_buffers=3 \
++    ro.surface_flinger.vsync_event_phase_offset_ns=2000000 \
++    ro.surface_flinger.vsync_sf_event_phase_offset_ns=6000000 \
+     dev.pm.dyn_samplingrate=1 \
+     debug.hwui.use_buffer_age=false
+ 

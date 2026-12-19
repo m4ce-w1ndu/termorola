@@ -1,0 +1,110 @@
+From cb0fbb1153d5eb8b7d3b16bcb5cab73aa473f300 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:38:43 +0100
+Subject: [PATCH] msm8974: honor interaction boost duration in libpower_msm8974
+
+Power::setBoost(INTERACTION, durationMs) passes fling/scroll durations
+(observed 285-1558 ms on device) through data, which interaction_boost()
+previously ignored in favor of a fixed 200 ms pulse.
+
+Read durationMs when provided, clamp to [200, 2000] ms, and track
+boost_until_ms so short touch pulses never truncate an active fling or
+launch boost.
+---
+ power/power-8974.c | 42 +++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 35 insertions(+), 7 deletions(-)
+
+diff --git a/power/power-8974.c b/power/power-8974.c
+index 479b9e7..5a6a2e0 100644
+--- a/power/power-8974.c
++++ b/power/power-8974.c
+@@ -15,6 +15,7 @@
+ #include <pthread.h>
+ #include <stdbool.h>
+ #include <stdint.h>
++#include <stdio.h>
+ #include <time.h>
+ 
+ #include <hardware/power.h>
+@@ -29,11 +30,14 @@
+ #define BOOST INTERACTIVE "boost"
+ 
+ /* Microseconds, as boostpulse_duration takes them */
++#define INTERACTION_DEFAULT_MS 200
++#define INTERACTION_MAX_MS 2000
+ #define INTERACTION_BOOST_US "200000"
+ #define LAUNCH_BOOST_US "3000000"
+ #define LAUNCH_BOOST_MS 3000
+ 
+ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static int64_t boost_until_ms;
+ static int64_t launch_until_ms;
+ 
+ static int64_t now_ms(void) {
+@@ -42,27 +46,51 @@ static int64_t now_ms(void) {
+     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+ }
+ 
+-static void interaction_boost(void) {
++static void interaction_boost(const void* data) {
++    int32_t dur_ms = INTERACTION_DEFAULT_MS;
++    if (data != NULL) {
++        int32_t req = *(const int32_t*)data;
++        if (req > INTERACTION_DEFAULT_MS) {
++            dur_ms = req > INTERACTION_MAX_MS ? INTERACTION_MAX_MS : req;
++        }
++    }
++
+     pthread_mutex_lock(&lock);
+-    /* A pulse would cut a running launch boost short: the kernel keeps one end time. */
+-    if (now_ms() >= launch_until_ms) {
+-        sysfs_write(BOOSTPULSE, "1");
++    int64_t now = now_ms();
++    int64_t new_end = now + dur_ms;
++    /* Do not shorten an active longer boost (launch or fling): the kernel keeps one end time. */
++    if (new_end > boost_until_ms) {
++        if (dur_ms == INTERACTION_DEFAULT_MS) {
++            sysfs_write(BOOSTPULSE, "1");
++        } else {
++            char buf[16];
++            snprintf(buf, sizeof(buf), "%d", dur_ms * 1000);
++            sysfs_write(BOOSTPULSE_DURATION, buf);
++            sysfs_write(BOOSTPULSE, "1");
++            sysfs_write(BOOSTPULSE_DURATION, INTERACTION_BOOST_US);
++        }
++        boost_until_ms = new_end;
+     }
+     pthread_mutex_unlock(&lock);
+ }
+ 
+ static void launch_boost(bool start) {
+     pthread_mutex_lock(&lock);
++    int64_t now = now_ms();
+     if (start) {
+         /* The pulse length is read when the pulse starts, so restore it right away. */
+         sysfs_write(BOOSTPULSE_DURATION, LAUNCH_BOOST_US);
+         sysfs_write(BOOSTPULSE, "1");
+         sysfs_write(BOOSTPULSE_DURATION, INTERACTION_BOOST_US);
+-        launch_until_ms = now_ms() + LAUNCH_BOOST_MS;
+-    } else if (now_ms() < launch_until_ms) {
++        launch_until_ms = now + LAUNCH_BOOST_MS;
++        if (launch_until_ms > boost_until_ms) {
++            boost_until_ms = launch_until_ms;
++        }
++    } else if (now < launch_until_ms) {
+         /* Launch finished early: end the pulse instead of holding it for 3 s. */
+         sysfs_write(BOOST, "0");
+         launch_until_ms = 0;
++        boost_until_ms = 0;
+     }
+     pthread_mutex_unlock(&lock);
+ }
+@@ -70,7 +98,7 @@ static void launch_boost(bool start) {
+ int power_hint_override(power_hint_t hint, void* data) {
+     switch (hint) {
+         case POWER_HINT_INTERACTION:
+-            interaction_boost();
++            interaction_boost(data);
+             return HINT_HANDLED;
+         case POWER_HINT_LAUNCH:
+             launch_boost(data != NULL);

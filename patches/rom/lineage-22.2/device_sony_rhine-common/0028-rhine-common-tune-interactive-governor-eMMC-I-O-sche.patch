@@ -1,0 +1,68 @@
+From edadb258f0c2815a23b6ba6b26a4375de9ed344e Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:39:06 +0100
+Subject: [PATCH] rhine-common: tune interactive governor, eMMC I/O scheduler,
+ and drop RTB cmdline
+
+- interactive governor: timer_rate 20 ms (was 30 ms), go_hispeed_load 90
+  (was 99), monotonic target_loads (fixes 1800000:70 inversion that jumped
+  straight to 2.15 GHz), sampling_down_factor 40 ms (was 100 ms).
+- eMMC I/O: write bfq directly to /sys/block/mmcblk0/queue/scheduler
+  (Android 15 has no init trigger for sys.io.scheduler, leaving mmcblk0 on
+  noop), drop read_ahead_kb to 128 KB after boot for random app/SQLite I/O
+  and lower page-cache pressure on 2 GB RAM, and set add_random 0 (entropy
+  is supplied by termorola_rngd from msm_rng).
+- Drop user_debug=31 and msm_rtb.filter=0x3b7 from BOARD_KERNEL_CMDLINE
+  to match disabling CONFIG_MSM_RTB in the kernel.
+---
+ BoardConfigCommon.mk       |  2 +-
+ rootdir/init.qcom.power.rc | 14 +++++++++-----
+ 2 files changed, 10 insertions(+), 6 deletions(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index d95d37b..e960a56 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -28,7 +28,7 @@ PRODUCT_PLATFORM_SOD := true
+ BOARD_KERNEL_IMAGE_NAME := zImage
+ BOARD_KERNEL_BASE     := 0x00000000
+ BOARD_KERNEL_PAGESIZE := 2048
+-BOARD_KERNEL_CMDLINE  := androidboot.hardware=qcom user_debug=31 msm_rtb.filter=0x3b7 ehci-hcd.park=3 androidboot.bootdevice=msm_sdcc.1 androidboot.boot_devices=msm_sdcc.1 vmalloc=300M dwc3.maximum_speed=high dwc3_msm.prop_chg_detect=Y
++BOARD_KERNEL_CMDLINE  := androidboot.hardware=qcom ehci-hcd.park=3 androidboot.bootdevice=msm_sdcc.1 androidboot.boot_devices=msm_sdcc.1 vmalloc=300M dwc3.maximum_speed=high dwc3_msm.prop_chg_detect=Y
+ BOARD_MKBOOTIMG_ARGS  := --ramdisk_offset 0x02000000 --tags_offset 0x01E00000
+ TARGET_KERNEL_CLANG_COMPILE := false
+ BOARD_KERNEL_SEPARATED_DT := true
+diff --git a/rootdir/init.qcom.power.rc b/rootdir/init.qcom.power.rc
+index ec1b663..288243e 100644
+--- a/rootdir/init.qcom.power.rc
++++ b/rootdir/init.qcom.power.rc
+@@ -58,13 +58,13 @@ on property:sys.boot_completed=1
+     write /sys/devices/system/cpu/cpu2/cpufreq/scaling_governor interactive
+     write /sys/devices/system/cpu/cpu3/cpufreq/scaling_governor interactive
+     write /sys/devices/system/cpu/cpufreq/interactive/above_hispeed_delay "19000 1400000:39000 1700000:19000"
+-    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 99
++    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 90
+     write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 1497600
+     write /sys/devices/system/cpu/cpufreq/interactive/io_is_busy 1
+-    write /sys/devices/system/cpu/cpufreq/interactive/target_loads "85 1500000:90 1800000:70"
++    write /sys/devices/system/cpu/cpufreq/interactive/target_loads "80 1190400:85 1497600:90 1728000:95"
+     write /sys/devices/system/cpu/cpufreq/interactive/min_sample_time 40000
+-    write /sys/devices/system/cpu/cpufreq/interactive/timer_rate 30000
+-    write /sys/devices/system/cpu/cpufreq/interactive/sampling_down_factor 100000
++    write /sys/devices/system/cpu/cpufreq/interactive/timer_rate 20000
++    write /sys/devices/system/cpu/cpufreq/interactive/sampling_down_factor 40000
+     # Touch and launch boosts from the power HAL (msm8974-common power/power-8974.c).
+     # These nodes exist only once the interactive governor runs, so set them up here.
+     write /sys/devices/system/cpu/cpufreq/interactive/boostpulse_duration 200000
+@@ -97,6 +97,10 @@ on property:sys.boot_completed=1
+     write /sys/class/power_supply/qpnp-dc/current_max 1800000
+     write /sys/class/power_supply/usb/current_max 1500000
+ 
+-    setprop sys.io.scheduler bfq
++    # Switch eMMC from boot-time noop/512KB readahead to BFQ + 128KB for random interactive I/O
++    # (Android 15 has no init trigger for sys.io.scheduler). Entropy comes from termorola_rngd.
++    write /sys/block/mmcblk0/queue/scheduler bfq
++    write /sys/block/mmcblk0/bdi/read_ahead_kb 128
++    write /sys/block/mmcblk0/queue/add_random 0
+     rm /data/system/perfd/default_values
+     start mpdecision

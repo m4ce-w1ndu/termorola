@@ -1,0 +1,35 @@
+From df2af77ddc3513564477c46a2faf9670b31b5efc Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 02:01:28 +0100
+Subject: [PATCH] msm8974: speed-preopt core user-facing system apps
+
+Pre-compile Settings, Aperture, Jelly, Contacts, Dialer, DeskClock,
+Glimpse and LatinIME with the speed compiler filter on /system (~550 MB
+free on amami), avoiding interpreted cold starts before bg-dexopt runs.
+---
+ msm8974.mk | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/msm8974.mk b/msm8974.mk
+index e65eff6..54547a9 100644
+--- a/msm8974.mk
++++ b/msm8974.mk
+@@ -26,6 +26,18 @@ COMMON_PATH := device/sony/msm8974-common
+ # keeps the prebuilt boot/system_server artifacts instead of recompiling them on /data.
+ PRODUCT_ENABLE_UFFD_GC := false
+ 
++# Pre-compile everyday system apps at speed on /system (~550 MB free on amami)
++# so cold starts and UI scrolling don't run interpreted waiting for bg-dexopt.
++PRODUCT_DEXPREOPT_SPEED_APPS += \
++    Settings \
++    Aperture \
++    Jelly \
++    Contacts \
++    Dialer \
++    DeskClock \
++    Glimpse \
++    LatinIME
++
+ # inherit hidl hals
+ $(call inherit-product, device/sony/msm8974-common/hidl.mk)
+ 

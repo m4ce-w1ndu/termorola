@@ -1,0 +1,28 @@
+From cbb8e89e68580498348ab55f044f82e46ba74671 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 02:01:28 +0100
+Subject: [PATCH] msm8974: allow init to tune eMMC read_ahead_kb
+ (sysfs_mmc_host)
+
+init.qcom.power.rc writes /sys/block/mmcblk0/bdi/read_ahead_kb, which is
+labeled sysfs_mmc_host and was denied under SELinux enforcing. Allow init
+w_file_perms on sysfs_mmc_host (matching vold).
+---
+ sepolicy/termorola_a15.te | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/sepolicy/termorola_a15.te b/sepolicy/termorola_a15.te
+index 6cc784f..b71f1b1 100644
+--- a/sepolicy/termorola_a15.te
++++ b/sepolicy/termorola_a15.te
+@@ -79,8 +79,9 @@ allow btnvtool system_lib_file:file rx_file_perms;  # libbtnv.so lives in /syste
+ allow btnvtool vendor_file:dir r_dir_perms;
+ allow btnvtool vendor_file:lnk_file read;
+ allow btnvtool sysfs:dir search;
+-# SD card read-ahead tuning
++# SD card / eMMC read-ahead tuning
+ allow vold sysfs_mmc_host:file w_file_perms;
++allow init sysfs_mmc_host:file w_file_perms;
+ 
+ # --- termorola_rngd (runs as root; /proc/sys/kernel/random sysctls) ---
+ allow termorola_rngd self:global_capability_class_set dac_override;

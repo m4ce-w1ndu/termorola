@@ -1,0 +1,47 @@
+From 351eef960f162739511ee381bccca0fc9bbc7579 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:38:43 +0100
+Subject: [PATCH] msm8974: disable UFFD GC at build time and enable full
+ dexpreopt
+
+Linux 3.4 lacks userfaultfd(2). Leaving PRODUCT_ENABLE_UFFD_GC at the
+default caused odrefresh to fail CheckBuildUserfaultFdGc() at first boot
+and recompile the entire boot classpath and system_server onto /data
+(~2 min boot delay and duplicate /data cache).
+
+Set PRODUCT_ENABLE_UFFD_GC := false and drop
+WITH_DEXPREOPT_BOOT_IMG_AND_SYSTEM_SERVER_ONLY so system apps ship
+pre-compiled on /system (which has ~569 MB free on amami) instead of
+remaining uncompiled (status=verify) and compiling on /data.
+---
+ BoardConfigCommon.mk | 1 -
+ msm8974.mk           | 4 ++++
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 5b1ab00..90ce14f 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -91,7 +91,6 @@ ifeq ($(HOST_OS),linux)
+   ifneq ($(TARGET_BUILD_VARIANT),eng)
+     ifeq ($(WITH_DEXPREOPT),)
+       WITH_DEXPREOPT := true
+-      WITH_DEXPREOPT_BOOT_IMG_AND_SYSTEM_SERVER_ONLY := true
+     endif
+   endif
+ endif
+diff --git a/msm8974.mk b/msm8974.mk
+index 4268830..e65eff6 100644
+--- a/msm8974.mk
++++ b/msm8974.mk
+@@ -22,6 +22,10 @@ COMMON_PATH := device/sony/msm8974-common
+ # Include msm8974-common system properties
+ -include $(LOCAL_PATH)/systemprop.mk
+ 
++# Linux 3.4 has no userfaultfd(2); disable UFFD GC at build time so odrefresh
++# keeps the prebuilt boot/system_server artifacts instead of recompiling them on /data.
++PRODUCT_ENABLE_UFFD_GC := false
++
+ # inherit hidl hals
+ $(call inherit-product, device/sony/msm8974-common/hidl.mk)
+ 

@@ -1,0 +1,32 @@
+From 1b125d4cd698c398e68d8b313a9509b7ba5d12be Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:39:06 +0100
+Subject: [PATCH] rhine-common: remove synchronous discard from ext4 /data and
+ /cache
+
+Inline discard issues blocking eMMC erase/TRIM operations on every file
+unlink and SQLite journal write, causing UI latency spikes on 2013 eMMC.
+Android's vold IdleMaint already performs periodic fstrim when idle.
+---
+ rootdir/fstab.qcom | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/rootdir/fstab.qcom b/rootdir/fstab.qcom
+index 540be35..3670e6b 100644
+--- a/rootdir/fstab.qcom
++++ b/rootdir/fstab.qcom
+@@ -11,11 +11,12 @@
+ /dev/block/platform/msm_sdcc.1/by-name/FOTAKernel  /recovery  emmc  defaults                                       recoveryonly
+ # Termorola: no f2fs /cache either (same 3.4 f2fs limits as /data, see fstab.qcom); recovery
+ # formats with the first /cache entry, so an f2fs line here made it write f2fs that never mounts.
+-/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,formattable
++# Drop inline discard: Android's vold IdleMaint runs periodic fstrim; synchronous discard stalls 2013 eMMC.
++/dev/block/platform/msm_sdcc.1/by-name/cache       /cache     ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc               wait,check,formattable
+ # Termorola: no f2fs /data. Android 15 formats f2fs with extra_attr/quota/verity/encrypt, which the
+ # 3.4 f2fs driver mounts anyway and then panics on (update_sit_entry). ext4 as formatted by
+ # Android 15 (no metadata_csum or project quota unless asked) is fine on 3.4.
+-/dev/block/platform/msm_sdcc.1/by-name/userdata    /data      ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc,discard       wait,check,formattable
++/dev/block/platform/msm_sdcc.1/by-name/userdata    /data      ext4  noatime,nosuid,nodev,barrier=1,data=ordered,noauto_da_alloc               wait,check,formattable
+ /dev/block/platform/msm_sdcc.1/by-name/apps_log    /misc      emmc  defaults                                                                  defaults
+ 
+ /devices/msm_sdcc.2/mmc_host*                      auto       auto  defaults  voldmanaged=sdcard1:auto,encryptable=userdata

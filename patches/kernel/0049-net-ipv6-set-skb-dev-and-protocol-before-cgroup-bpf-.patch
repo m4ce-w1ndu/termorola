@@ -1,0 +1,31 @@
+From 0485233363e7f5a08b2a7eb02b04b698da449c5d Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:36:49 +0100
+Subject: [PATCH] net: ipv6: set skb->dev and protocol before cgroup-bpf egress
+
+On 3.4, ip6_output() passes dev to NF_HOOK_COND without assigning skb->dev or
+skb->protocol; those are only set later in ip6_finish_output2(). Running
+BPF_CGROUP_RUN_PROG_INET_EGRESS in ip6_finish_output() therefore saw skb->dev == NULL
+(ifindex 0), causing Android's BpfNetworkStats in system_server to log
+'Unknown name for ifindex 0' every 3 seconds and mis-account IPv6 egress traffic.
+
+Assign skb->dev and skb->protocol before the hook, matching ip_output() and upstream 4.10+.
+---
+ net/ipv6/ip6_output.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/net/ipv6/ip6_output.c b/net/ipv6/ip6_output.c
+index f915e572139..6d74af061f2 100644
+--- a/net/ipv6/ip6_output.c
++++ b/net/ipv6/ip6_output.c
+@@ -155,7 +155,9 @@ static int ip6_finish_output(struct sk_buff *skb)
+ {
+ 	int ret;
+ 
+-	/* cgroup-bpf egress (4.10) */
++	/* cgroup-bpf egress (4.10): set dev/protocol before the hook like ip_output */
++	skb->dev = skb_dst(skb)->dev;
++	skb->protocol = htons(ETH_P_IPV6);
+ 	ret = BPF_CGROUP_RUN_PROG_INET_EGRESS(skb->sk, skb);
+ 	if (ret) {
+ 		kfree_skb(skb);

@@ -1,0 +1,98 @@
+From 300ee6072e8b2e370414a039ce05710113bc1e38 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:37:21 +0100
+Subject: [PATCH] net: tcp: extend struct tcp_info with segs_out and segs_in
+ (4.2)
+
+Android 15's NetworkStack TcpSocketTracker polls SOCK_DIAG INET_DIAG_INFO
+every few seconds and parses struct tcp_info through tcpi_segs_in (144 bytes,
+added in Linux 4.2). With 3.4's 104-byte struct tcp_info (108 bytes with
+nlattr header), every active socket threw an IllegalArgumentException with a
+full stack trace on every poll (220+ exceptions per log window), burning CPU,
+GC and logd bandwidth.
+
+Append the upstream 3.15-4.2 fields (tcpi_pacing_rate through tcpi_segs_in)
+to struct tcp_info and track per-socket segs_in/segs_out counters in
+struct tcp_sock. ABI-compatible with older userspace because tcp_getsockopt()
+clamps the copy to the caller's optlen.
+---
+ include/linux/tcp.h   | 9 +++++++++
+ net/ipv4/tcp.c        | 3 +++
+ net/ipv4/tcp_input.c  | 3 +++
+ net/ipv4/tcp_output.c | 1 +
+ 4 files changed, 16 insertions(+)
+
+diff --git a/include/linux/tcp.h b/include/linux/tcp.h
+index 8f061a7d05c..028a9bd01ac 100644
+--- a/include/linux/tcp.h
++++ b/include/linux/tcp.h
+@@ -168,6 +168,13 @@ struct tcp_info {
+ 	__u32	tcpi_rcv_space;
+ 
+ 	__u32	tcpi_total_retrans;
++
++	__u64	tcpi_pacing_rate;
++	__u64	tcpi_max_pacing_rate;
++	__u64	tcpi_bytes_acked;    /* RFC4898 tcpEStatsAppHCThruOctetsAcked */
++	__u64	tcpi_bytes_received; /* RFC4898 tcpEStatsAppHCThruOctetsReceived */
++	__u32	tcpi_segs_out;	     /* RFC4898 tcpEStatsPerfSegsOut */
++	__u32	tcpi_segs_in;	     /* RFC4898 tcpEStatsPerfSegsIn */
+ };
+ 
+ /* for TCP_MD5SIG socket option */
+@@ -433,6 +440,8 @@ struct tcp_sock {
+ 	u32	undo_marker;	/* tracking retrans started here. */
+ 	int	undo_retrans;	/* number of undoable retransmissions. */
+ 	u32	total_retrans;	/* Total retransmits for entire connection */
++	u32	segs_in;	/* RFC4898 tcpEStatsPerfSegsIn */
++	u32	segs_out;	/* RFC4898 tcpEStatsPerfSegsOut */
+ 
+ 	u32	urg_seq;	/* Seq of received urgent pointer */
+ 	unsigned int		keepalive_time;	  /* time before keep alive takes place */
+diff --git a/net/ipv4/tcp.c b/net/ipv4/tcp.c
+index 7f55c860024..2081d7323d6 100644
+--- a/net/ipv4/tcp.c
++++ b/net/ipv4/tcp.c
+@@ -2549,6 +2549,9 @@ void tcp_get_info(const struct sock *sk, struct tcp_info *info)
+ 	info->tcpi_rcv_space = tp->rcvq_space.space;
+ 
+ 	info->tcpi_total_retrans = tp->total_retrans;
++	info->tcpi_segs_out = tp->segs_out;
++	info->tcpi_segs_in = tp->segs_in;
++	BUILD_BUG_ON(sizeof(*info) != 144);
+ 
+ 	if (sk->sk_socket) {
+ 		struct file *filep = sk->sk_socket->file;
+diff --git a/net/ipv4/tcp_input.c b/net/ipv4/tcp_input.c
+index 068316f9898..68a5c0dad13 100644
+--- a/net/ipv4/tcp_input.c
++++ b/net/ipv4/tcp_input.c
+@@ -5451,6 +5451,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
+ 	 */
+ 
+ 	tp->rx_opt.saw_tstamp = 0;
++	tp->segs_in += max_t(u16, 1, skb_shinfo(skb)->gso_segs);
+ 
+ 	/*	pred_flags is 0xS?10 << 16 + snd_wnd
+ 	 *	if header_prediction is to be made
+@@ -5927,6 +5928,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
+ 	int queued = 0;
+ 
+ 	tp->rx_opt.saw_tstamp = 0;
++	if (sk->sk_state != TCP_CLOSE && sk->sk_state != TCP_LISTEN)
++		tp->segs_in += max_t(u16, 1, skb_shinfo(skb)->gso_segs);
+ 
+ 	switch (sk->sk_state) {
+ 	case TCP_CLOSE:
+diff --git a/net/ipv4/tcp_output.c b/net/ipv4/tcp_output.c
+index c2c1b88ad44..0c0fc019217 100644
+--- a/net/ipv4/tcp_output.c
++++ b/net/ipv4/tcp_output.c
+@@ -900,6 +900,7 @@ static int tcp_transmit_skb(struct sock *sk, struct sk_buff *skb, int clone_it,
+ 	if (skb->len != tcp_header_size)
+ 		tcp_event_data_sent(tp, sk);
+ 
++	tp->segs_out += tcp_skb_pcount(skb);
+ 	if (after(tcb->end_seq, tp->snd_nxt) || tcb->seq == tcb->end_seq)
+ 		TCP_ADD_STATS(sock_net(sk), TCP_MIB_OUTSEGS,
+ 			      tcp_skb_pcount(skb));
