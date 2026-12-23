@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); S=$ROOT/src/lineage-22.2
 CXX=$(ls -d ~/Android/Sdk/ndk/*/ | tail -1)toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang++
 OUT=$ROOT/out/tests; mkdir -p "$OUT"
-for t in hal1_dump; do
+for t in hal1_dump rec4k_probe; do
   "$CXX" -O1 -g -Wall -Werror -std=c++17 \
     -isystem "$S/hardware/libhardware/include" -isystem "$S/system/media/camera/include" \
     -isystem "$S/system/core/libcutils/include" -isystem "$S/system/core/libsystem/include" \

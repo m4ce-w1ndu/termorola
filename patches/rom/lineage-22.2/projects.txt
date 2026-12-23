@@ -5,6 +5,7 @@ device/sony/amami
 device/sony/msm8974-common
 device/sony/rhine-common
 external/sony/boringssl-compat
+frameworks/av
 frameworks/native
 hardware/interfaces
 hardware/qcom-caf/common

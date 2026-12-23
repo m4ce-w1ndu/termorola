@@ -1,0 +1,33 @@
+From fddc1b2b79540b639f42b5ce7b32a8473bf676a2 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 02:24:58 +0100
+Subject: [PATCH] ColorUtils: default 4K to BT.709
+
+Upstream assumes BT.2020 from 3840 pixels up. The msm8974 camera records BT.709 and the encoder doesn't take color aspects, so 4K videos were tagged as BT.2020.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Change-Id: Ic81d4feb52587a7a9cd8b34d306283477f8a7c67
+---
+ media/module/foundation/ColorUtils.cpp | 9 +++------
+ 1 file changed, 3 insertions(+), 6 deletions(-)
+
+diff --git a/media/module/foundation/ColorUtils.cpp b/media/module/foundation/ColorUtils.cpp
+index 12bffca..5678aae 100644
+--- a/media/module/foundation/ColorUtils.cpp
++++ b/media/module/foundation/ColorUtils.cpp
+@@ -380,12 +380,9 @@ void ColorUtils::setDefaultCodecColorAspectsIfNeeded(
+     ColorAspects::MatrixCoeffs coeffs;
+     ColorAspects::Primaries primaries;
+ 
+-    // Default to BT2020, BT709 or BT601 based on size. Allow 2.35:1 aspect ratio. Limit BT601
+-    // to PAL or smaller, BT2020 to 4K or larger, leaving BT709 for all resolutions in between.
+-    if (width >= 3840 || height >= 3840 || width * (int64_t)height >= 3840 * 1634) {
+-        primaries = ColorAspects::PrimariesBT2020;
+-        coeffs = ColorAspects::MatrixBT2020;
+-    } else if ((width <= 720 && height > 480 && height <= 576)
++    // Default to BT709 or BT601 based on size. Limit BT601 to PAL or smaller. Upstream assumes
++    // BT2020 for 4K or larger, but this device records 4K in BT709 and its encoder can't be told.
++    if ((width <= 720 && height > 480 && height <= 576)
+             || (height <= 720 && width > 480 && width <= 576)) {
+         primaries = ColorAspects::PrimariesBT601_6_625;
+         coeffs = ColorAspects::MatrixBT601_6;

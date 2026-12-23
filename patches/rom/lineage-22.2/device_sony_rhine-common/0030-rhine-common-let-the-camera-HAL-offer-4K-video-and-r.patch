@@ -1,0 +1,96 @@
+From f34bcc5f26e0397f0ddefd9b7573f786be52520c Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 02:24:58 +0100
+Subject: [PATCH] rhine-common: let the camera HAL offer 4K video, and record
+ it smoothly
+
+Sony's HAL hides 3840x2160 from callers without android.permission.CAMERA. With HAL3 its caller is cameraserver, which doesn't hold it: let the process pass its own check in libshim_camera.
+
+Start write-back at 4 MB of dirty pages so 4K recording doesn't stall.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ libshims/Android.mk                 |  2 ++
+ libshims/binder/IServiceManager.cpp | 37 +++++++++++++++++++++++++++++
+ rootdir/init.msm8974-common.rc      |  4 ++++
+ 3 files changed, 43 insertions(+)
+ create mode 100644 libshims/binder/IServiceManager.cpp
+
+diff --git a/libshims/Android.mk b/libshims/Android.mk
+index 989ba4a..c1abbd9 100644
+--- a/libshims/Android.mk
++++ b/libshims/Android.mk
+@@ -60,6 +60,7 @@ include $(BUILD_SHARED_LIBRARY)
+ include $(CLEAR_VARS)
+ 
+ LOCAL_SRC_FILES := \
++    binder/IServiceManager.cpp \
+     ui/GraphicBuffer.cpp \
+     ui/GraphicBufferAllocator.cpp \
+     ui/GraphicBufferMapper.cpp \
+@@ -81,6 +82,7 @@ LOCAL_SHARED_LIBRARIES := \
+     android.hardware.graphics.mapper@2.1 \
+     android.hardware.graphics.mapper@3.0 \
+     libbase \
++    libbinder \
+     libcutils \
+     libhardware \
+     libhidlbase \
+diff --git a/libshims/binder/IServiceManager.cpp b/libshims/binder/IServiceManager.cpp
+new file mode 100644
+index 0000000..56ab53d
+--- /dev/null
++++ b/libshims/binder/IServiceManager.cpp
+@@ -0,0 +1,37 @@
++/*
++ * Sony's camera HAL hides 3840x2160 video from callers without android.permission.CAMERA. On
++ * HAL3-only Android its caller is cameraserver itself, whose uid doesn't hold it (cameraserver
++ * checks the app before it gets here). Let the process pass its own check; libbinder's original
++ * answers for anyone else. libshim_camera is loaded by the camera HAL only, so nothing else sees
++ * this definition.
++ */
++#include <binder/IPCThreadState.h>
++#include <dlfcn.h>
++#include <unistd.h>
++#include <utils/String16.h>
++
++namespace android {
++
++__attribute__((visibility("default"))) bool checkCallingPermission(const String16& permission,
++                                                                   int32_t* outPid,
++                                                                   int32_t* outUid) {
++    IPCThreadState* ipc = IPCThreadState::self();
++    const pid_t pid = ipc->getCallingPid();
++    const uid_t uid = ipc->getCallingUid();
++    if (pid == getpid() && uid == getuid()) {
++        if (outPid) *outPid = pid;
++        if (outUid) *outUid = uid;
++        return true;
++    }
++    // Not linkable here: the vendor variant of libbinder doesn't declare it
++    using Check = bool (*)(const String16&, int32_t*, int32_t*);
++    static const Check original = [] {
++        void* lib = dlopen("libbinder.so", RTLD_NOW);
++        return lib ? reinterpret_cast<Check>(dlsym(
++                             lib, "_ZN7android22checkCallingPermissionERKNS_8String16EPiS3_"))
++                   : nullptr;
++    }();
++    return original && original(permission, outPid, outUid);
++}
++
++}  // namespace android
+diff --git a/rootdir/init.msm8974-common.rc b/rootdir/init.msm8974-common.rc
+index fe382ce..1fc3e2a 100644
+--- a/rootdir/init.msm8974-common.rc
++++ b/rootdir/init.msm8974-common.rc
+@@ -339,6 +339,10 @@ on post-fs-data
+     setprop vold.decrypt trigger_restart_framework
+ 
+ on property:sys.boot_completed=1
++    # Start write-back early: with the default 10% of RAM, 4K video piles up ~40 MB and then stalls
++    # the recorder for 0.3 s every 8-9 s
++    write /proc/sys/vm/dirty_background_bytes 4194304
++
+     # Enable ZRAM on boot_complete
+     swapon_all fstab.qcom
+     # zram reads are cheap: no swap readahead, and swap anon pages as readily as

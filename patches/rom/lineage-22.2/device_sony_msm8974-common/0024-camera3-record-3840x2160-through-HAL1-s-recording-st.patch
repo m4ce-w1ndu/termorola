@@ -1,0 +1,609 @@
+From 007de43eb44c0c4a03ed2c980dee164a7e3bae3c Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 02:24:58 +0100
+Subject: [PATCH] camera3: record 3840x2160 through HAL1's recording stream
+
+The adapter served every stream from HAL1's preview, which stops at 1080p. Offer the larger video sizes too and feed them from start_recording(): NV12 in ION buffers with the encoder's layout, copied in one pass on two threads (about 10 ms a frame) while the preview runs at 720p. Frames nobody asks for go straight back to HAL1, or it runs out of buffers and stops the preview.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ camera3/Camera3Adapter.cpp | 339 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 315 insertions(+), 24 deletions(-)
+
+diff --git a/camera3/Camera3Adapter.cpp b/camera3/Camera3Adapter.cpp
+index 28ab5ee..9ddfb10 100644
+--- a/camera3/Camera3Adapter.cpp
++++ b/camera3/Camera3Adapter.cpp
+@@ -11,6 +11,9 @@
+  *                     focus/flash modes, focal length, view angles)
+  *   YUV / preview     HAL1 preview frames (NV21, our own preview window) are copied, converted and
+  *                     scaled into each requested output buffer
++ *   2160p video       streams above the preview limit are fed from HAL1's recording stream
++ *                     (start_recording, NV12 in ION buffers laid out like the encoder's), copied
++ *                     in one pass beside the preview; runs as long as such a stream is configured
+  *   JPEG              HAL1 take_picture; the compressed image goes into the BLOB buffer with the
+  *                     camera3_jpeg_blob trailer; preview is restarted afterwards
+  *   3A                HAL1 does it; requests map to HAL1 parameters, AF triggers to auto_focus(),
+@@ -28,6 +31,7 @@
+ 
+ #include <condition_variable>
+ #include <deque>
++#include <map>
+ #include <memory>
+ #include <mutex>
+ #include <string>
+@@ -64,15 +68,18 @@ constexpr int kMaxCameras = 2;
+ constexpr uint32_t kMaxPreviewW = 1920, kMaxPreviewH = 1080;  // YUV streams offered up to 1080p
+ constexpr int kHal1PreviewBuffers = 6;
+ constexpr nsecs_t kFrameTimeout = ms2ns(1000);
++struct Size {
++    int32_t w, h;
++};
++constexpr Size kRecPreview{1280, 720};             // HAL1 preview beside a 2160p recording stream
++constexpr nsecs_t kRecStartTimeout = ms2ns(4000);  // start_recording restarts Sony's pipeline (~1.3 s)
++constexpr nsecs_t kRecStale = ms2ns(500);          // HAL1 has 8 buffers (~270 ms): keep them all
+ constexpr nsecs_t kJpegTimeout = ms2ns(8000);
+ 
+ camera_module_t* gHal1 = nullptr;  // camera.hal1wrapper
+ std::mutex gModuleLock;
+ void deviceOpenChanged(int delta);  // torch hand-over, defined with the module methods
+ 
+-struct Size {
+-    int32_t w, h;
+-};
+ 
+ std::vector<Size> parseSizes(const char* s) {
+     std::vector<Size> out;
+@@ -199,6 +206,7 @@ struct StaticInfo {
+     int facing = CAMERA_FACING_BACK;
+     int orientation = 0;
+     std::vector<Size> yuvSizes;      // preview sizes offered as YUV / IMPLEMENTATION_DEFINED
++    std::vector<Size> recSizes;      // video sizes above the preview limit (recording stream only)
+     std::vector<Size> jpegSizes;     // picture sizes
+     std::vector<std::pair<int32_t, int32_t>> fps;
+     bool hasFlash = false, hasAf = false;
+@@ -238,6 +246,8 @@ void buildStaticMetadata(int id, StaticInfo& si, const CameraParameters& p) {
+ 
+     for (auto s : parseSizes(p.get(CameraParameters::KEY_SUPPORTED_PREVIEW_SIZES)))
+         if (s.w <= (int32_t)kMaxPreviewW && s.h <= (int32_t)kMaxPreviewH) si.yuvSizes.push_back(s);
++    for (auto s : parseSizes(p.get(CameraParameters::KEY_SUPPORTED_VIDEO_SIZES)))
++        if (s.w > (int32_t)kMaxPreviewW || s.h > (int32_t)kMaxPreviewH) si.recSizes.push_back(s);
+     si.jpegSizes = parseSizes(p.get(CameraParameters::KEY_SUPPORTED_PICTURE_SIZES));
+     si.fps = parseFpsRanges(p.get(CameraParameters::KEY_SUPPORTED_PREVIEW_FPS_RANGE));
+     // LEGACY clients want ranges up to 30 fps; higher ones need constrained high-speed sessions
+@@ -287,7 +297,11 @@ void buildStaticMetadata(int id, StaticInfo& si, const CameraParameters& p) {
+     float physH = 2.0f * si.focal * tanf(vfov * float(M_PI) / 360.0f);
+ 
+     // --- info / sensor / lens
+-    m.setU8(ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL, ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY);
++    // LEGACY only guarantees preview-sized pairs; preview + 2160p recording is a LIMITED combination
++    // and CameraX won't offer it below that level
++    m.setU8(ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL,
++            si.recSizes.empty() ? ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY
++                                : ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED);
+     m.setU8(ANDROID_LENS_FACING, si.facing == CAMERA_FACING_FRONT ? ANDROID_LENS_FACING_FRONT
+                                                                    : ANDROID_LENS_FACING_BACK);
+     m.setI32(ANDROID_SENSOR_ORIENTATION, si.orientation);
+@@ -320,6 +334,7 @@ void buildStaticMetadata(int id, StaticInfo& si, const CameraParameters& p) {
+         add(HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED, s, 33333333LL, 0);
+         add(HAL_PIXEL_FORMAT_YCbCr_420_888, s, 33333333LL, 0);
+     }
++    for (auto& s : si.recSizes) add(HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED, s, 33333333LL, 0);
+     for (auto& s : si.jpegSizes) add(HAL_PIXEL_FORMAT_BLOB, s, 33333333LL, 500000000LL);
+     m.setV(ANDROID_SCALER_AVAILABLE_STREAM_CONFIGURATIONS, configs);
+     m.setV(ANDROID_SCALER_AVAILABLE_MIN_FRAME_DURATIONS, minDur);
+@@ -422,9 +437,11 @@ void buildStaticMetadata(int id, StaticInfo& si, const CameraParameters& p) {
+ 
+     sort_camera_metadata(m.get());
+     si.meta = m.release();
+-    ALOGI("camera %d: %zu YUV sizes (max %dx%d), %zu JPEG sizes (max %dx%d), af %d, flash %d",
++    ALOGI("camera %d: %zu YUV sizes (max %dx%d), %zu recording-only, %zu JPEG sizes (max %dx%d), "
++          "af %d, flash %d",
+           id, si.yuvSizes.size(), si.yuvSizes.empty() ? 0 : si.yuvSizes[0].w,
+-          si.yuvSizes.empty() ? 0 : si.yuvSizes[0].h, si.jpegSizes.size(), si.active.w,
++          si.yuvSizes.empty() ? 0 : si.yuvSizes[0].h, si.recSizes.size(), si.jpegSizes.size(),
++          si.active.w,
+           si.active.h, si.hasAf, si.hasFlash);
+ }
+ 
+@@ -502,6 +519,7 @@ class Device {
+     // HAL1 callbacks
+     void hal1Notify(int32_t msg, int32_t ext1, int32_t ext2);
+     void hal1Data(int32_t msg, const camera_memory_t* data, unsigned int index);
++    void hal1Video(nsecs_t ts, const camera_memory_t* data, unsigned int index);
+ 
+     camera3_device_t base{};
+ 
+@@ -509,11 +527,13 @@ class Device {
+     void worker();
+     void handleRequest(PendingRequest& r);
+     void applySettings(const Meta& s, bool forJpeg);
+-    bool waitFrame(nsecs_t after, int* index, nsecs_t* ts);
++    bool waitFrame(nsecs_t after, int* index, nsecs_t* ts, bool allowRepeat);
+     int copyFrameTo(int index, camera3_stream_buffer_t& out);
+     int captureJpeg(const Meta& s, camera3_stream_buffer_t& out);
+     void startPreviewLocked();
+     void stopPreviewLocked();
++    void startRecordingLocked();
++    void stopRecordingLocked();
+     void freeHal1Buffers();
+     void sendRequestError(uint32_t frame, std::vector<camera3_stream_buffer_t>& bufs);
+     void sendResult(uint32_t frame, const Meta& settings, nsecs_t ts,
+@@ -532,6 +552,25 @@ class Device {
+     Size mPreviewSize{0, 0};
+     bool mPreviewRunning = false;
+ 
++    // HAL1 recording stream, for the stream above the preview limit
++    struct RecFrame {
++        void* opaque;           // what release_recording_frame() wants back
++        native_handle_t* handle;
++        nsecs_t ts;
++    };
++    camera3_stream_t* mRecStream = nullptr;
++    bool mRecording = false;     // under mHal1Lock
++    std::mutex mRecLock;
++    std::condition_variable mRecCond;
++    std::deque<RecFrame> mRecFrames;
++    bool mRecSeen = false;       // a frame has arrived since start_recording
++    std::map<int, std::pair<const uint8_t*, size_t>> mRecMaps;  // ION fd -> mapping (worker only)
++    nsecs_t mLastResultTs = 0;
++    bool waitRecFrame(RecFrame* out);
++    void drainRecFrames();
++    void releaseRecFrame(const RecFrame& f);
++    int copyRecTo(const RecFrame& f, camera3_stream_buffer_t& out);
++
+     // HAL1 preview buffers
+     std::mutex mFrameLock;
+     std::condition_variable mFrameCond;
+@@ -544,8 +583,8 @@ class Device {
+     nsecs_t mDeliveredTs = 0;  // timestamp of the last frame handed to a request
+     // throughput statistics, logged once per second
+     struct {
+-        int enq = 0, deqOk = 0, deqBusy = 0, served = 0;
+-        nsecs_t copyNs = 0, since = 0;
++        int enq = 0, deqOk = 0, deqBusy = 0, served = 0, rec = 0;
++        nsecs_t copyNs = 0, recNs = 0, since = 0;
+     } mStats;
+     void statsTick();
+     int mLocked = -1;          // frame being read by the worker
+@@ -601,9 +640,12 @@ void cb_data(int32_t msg, const camera_memory_t* data, unsigned int index,
+              camera_frame_metadata_t*, void* user) {
+     static_cast<Device*>(user)->hal1Data(msg, data, index);
+ }
+-void cb_data_ts(nsecs_t, int32_t msg, const camera_memory_t* data, unsigned int index,
++void cb_data_ts(nsecs_t ts, int32_t msg, const camera_memory_t* data, unsigned int index,
+                 void* user) {
+-    static_cast<Device*>(user)->hal1Data(msg, data, index);
++    if (msg & CAMERA_MSG_VIDEO_FRAME)
++        static_cast<Device*>(user)->hal1Video(ts, data, index);
++    else
++        static_cast<Device*>(user)->hal1Data(msg, data, index);
+ }
+ 
+ // HAL1 request_memory: ashmem-backed
+@@ -611,6 +653,7 @@ struct Hal1Mem {
+     camera_memory_t mem;
+     int fd;
+     size_t size;
++    size_t bufSize;
+ };
+ void memRelease(camera_memory_t* m) {
+     auto* x = static_cast<Hal1Mem*>(m->handle);
+@@ -622,6 +665,7 @@ camera_memory_t* cb_request_memory(int fd, size_t bufSize, unsigned int numBufs,
+     size_t size = bufSize * numBufs;
+     auto* x = new Hal1Mem{};
+     x->size = size;
++    x->bufSize = bufSize;
+     x->fd = fd >= 0 ? dup(fd) : ashmem_create_region("camera3adapter", size);
+     if (x->fd < 0) {
+         delete x;
+@@ -746,6 +790,17 @@ int Device::configureStreams(camera3_stream_configuration_t* list) {
+         }
+     }
+     if (yuv.size() > 2) return -EINVAL;
++    camera3_stream_t* rec = nullptr;
++    for (auto* s : yuv) {
++        if (s->width <= kMaxPreviewW && s->height <= kMaxPreviewH) continue;
++        bool known = false;
++        for (auto& c : mInfo.recSizes) known |= c.w == int(s->width) && c.h == int(s->height);
++        if (rec || !known || s->format != HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED) {
++            ALOGE("unsupported stream %ux%u fmt 0x%x", s->width, s->height, s->format);
++            return -EINVAL;
++        }
++        rec = s;
++    }
+ 
+     // stop HAL1 while reconfiguring
+     {
+@@ -755,8 +810,9 @@ int Device::configureStreams(camera3_stream_configuration_t* list) {
+     // HAL1 preview size: the largest YUV stream, matched to a supported preview size
+     Size want{640, 480};
+     for (auto* s : yuv)
+-        if ((int64_t)s->width * s->height > (int64_t)want.w * want.h || want.w == 640)
++        if (s != rec && ((int64_t)s->width * s->height > (int64_t)want.w * want.h || want.w == 640))
+             want = {int32_t(s->width), int32_t(s->height)};
++    if (rec) want = kRecPreview;  // leave the memory bandwidth to the recording stream
+     // HAL1 preview size: exact match, else the smallest size with the same aspect ratio that
+     // covers the request, else the smallest covering size of any aspect (copyFrameTo crops to the
+     // output aspect, so nothing is ever squeezed)
+@@ -783,6 +839,11 @@ int Device::configureStreams(camera3_stream_configuration_t* list) {
+         // SW_WRITE because we fill the buffers with the CPU
+         s->usage = GRALLOC_USAGE_HW_CAMERA_WRITE | GRALLOC_USAGE_SW_WRITE_OFTEN;
+         s->max_buffers = 4;
++        // 3840x2160 defaults to BT.2020 limited range; HAL1 delivers full range, like its preview
++        if (s == rec)
++            s->data_space = static_cast<android_dataspace_t>(HAL_DATASPACE_STANDARD_BT709 |
++                                                             HAL_DATASPACE_TRANSFER_SMPTE_170M |
++                                                             HAL_DATASPACE_RANGE_FULL);
+     }
+     if (jpeg) {
+         jpeg->usage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
+@@ -790,6 +851,7 @@ int Device::configureStreams(camera3_stream_configuration_t* list) {
+     }
+     mJpegStream = jpeg;
+     mYuvStreams = yuv;
++    mRecStream = rec;
+ 
+     std::lock_guard<std::mutex> l(mHal1Lock);
+     CameraParameters p{String8("")};
+@@ -804,9 +866,13 @@ int Device::configureStreams(camera3_stream_configuration_t* list) {
+     p.setPreviewSize(mPreviewSize.w, mPreviewSize.h);
+     p.setPreviewFormat(CameraParameters::PIXEL_FORMAT_YUV420SP);
+     if (jpeg) p.setPictureSize(jpeg->width, jpeg->height);
+-    bool video = false;
+-    for (auto* s : yuv)
+-        if (s->usage & GRALLOC_USAGE_HW_VIDEO_ENCODER) video = true;
++    // Only 2160p uses HAL1's recording stream; everything else is served from the preview
++    const bool video = rec != nullptr;
++    if (rec) {
++        char sz[32];
++        snprintf(sz, sizeof(sz), "%ux%u", rec->width, rec->height);
++        p.set(CameraParameters::KEY_VIDEO_SIZE, sz);
++    }
+     p.set(CameraParameters::KEY_RECORDING_HINT,
+           video ? CameraParameters::TRUE : CameraParameters::FALSE);
+     int rc = mHal1->ops->set_parameters(mHal1, p.flatten().c_str());
+@@ -1066,10 +1132,49 @@ void Device::startPreviewLocked() {
+         return;
+     }
+     mPreviewRunning = true;
++    if (mRecStream) startRecordingLocked();
++}
++
++void Device::startRecordingLocked() {
++    if (mRecording) return;
++    {
++        std::lock_guard<std::mutex> l(mRecLock);
++        mRecFrames.clear();
++        mRecSeen = false;
++    }
++    // metadata mode: each callback carries a native_handle with the ION fd, no copy in the HAL
++    int rc = mHal1->ops->store_meta_data_in_buffers(mHal1, 1);
++    if (rc) ALOGW("store_meta_data_in_buffers: %d", rc);
++    mHal1->ops->enable_msg_type(mHal1, CAMERA_MSG_VIDEO_FRAME);
++    rc = mHal1->ops->start_recording(mHal1);
++    if (rc) {
++        ALOGE("start_recording: %d", rc);
++        mHal1->ops->disable_msg_type(mHal1, CAMERA_MSG_VIDEO_FRAME);
++        return;
++    }
++    mRecording = true;
++    ALOGI("camera %d recording stream %ux%u started", mId, mRecStream->width, mRecStream->height);
++}
++
++void Device::stopRecordingLocked() {
++    if (!mRecording) return;
++    mHal1->ops->disable_msg_type(mHal1, CAMERA_MSG_VIDEO_FRAME);
++    std::deque<RecFrame> left;
++    {
++        std::lock_guard<std::mutex> l(mRecLock);
++        left.swap(mRecFrames);
++        mRecording = false;
++    }
++    for (auto& f : left) mHal1->ops->release_recording_frame(mHal1, f.opaque);
++    mHal1->ops->stop_recording(mHal1);
++    for (auto& m : mRecMaps)
++        if (m.second.first) munmap(const_cast<uint8_t*>(m.second.first), m.second.second);
++    mRecMaps.clear();
+ }
+ 
+ void Device::stopPreviewLocked() {
+     if (!mPreviewRunning) return;
++    stopRecordingLocked();
+     mHal1->ops->stop_preview(mHal1);
+     mHal1->ops->set_preview_window(mHal1, nullptr);
+     mPreviewRunning = false;
+@@ -1078,12 +1183,13 @@ void Device::stopPreviewLocked() {
+     freeHal1Buffers();
+ }
+ 
+-bool Device::waitFrame(nsecs_t after, int* index, nsecs_t* ts) {
++bool Device::waitFrame(nsecs_t after, int* index, nsecs_t* ts, bool allowRepeat) {
+     std::unique_lock<std::mutex> l(mFrameLock);
+     // every request gets a frame no other request got: timestamps must strictly increase
+     // (the camera service rejects repeats, which breaks draining and camera switches)
+     bool ok = mFrameCond.wait_for(l, std::chrono::nanoseconds(kFrameTimeout), [&] {
+-        return (mLatest >= 0 && mLatestTs > mDeliveredTs && mLatestTs > after) || mFlushing;
++        return (mLatest >= 0 && (allowRepeat || (mLatestTs > mDeliveredTs && mLatestTs > after))) ||
++               mFlushing;
+     });
+     if (!ok || mFlushing || mLatest < 0) return false;
+     *index = mLatest;
+@@ -1093,6 +1199,105 @@ bool Device::waitFrame(nsecs_t after, int* index, nsecs_t* ts) {
+     return true;
+ }
+ 
++// Next recording frame in order. Stale ones (left over while no request wanted them) are returned
++// to HAL1. The caller releases the frame.
++bool Device::waitRecFrame(RecFrame* out) {
++    std::vector<RecFrame> drop;
++    bool ok;
++    {
++        std::unique_lock<std::mutex> l(mRecLock);
++        const nsecs_t deadline = systemTime(SYSTEM_TIME_MONOTONIC) +
++                                 (mRecSeen ? kFrameTimeout : kRecStartTimeout);
++        for (;;) {
++            const nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
++            while (!mRecFrames.empty() && now - mRecFrames.front().ts > kRecStale) {
++                drop.push_back(mRecFrames.front());
++                mRecFrames.pop_front();
++            }
++            ok = !mRecFrames.empty();
++            if (ok || mFlushing || now >= deadline) break;
++            if (!drop.empty()) {  // give the buffers back first, HAL1 may be waiting for them
++                l.unlock();
++                for (auto& f : drop) releaseRecFrame(f);
++                drop.clear();
++                l.lock();
++                continue;
++            }
++            mRecCond.wait_for(l, std::chrono::nanoseconds(deadline - now));
++        }
++        if (ok) {
++            *out = mRecFrames.front();
++            mRecFrames.pop_front();
++        }
++    }
++    for (auto& f : drop) releaseRecFrame(f);
++    return ok;
++}
++
++// No request wants recording frames (preview before the user starts recording): hand them back, or
++// HAL1 runs out of buffers and stops the preview with it.
++void Device::drainRecFrames() {
++    std::deque<RecFrame> left;
++    {
++        std::lock_guard<std::mutex> l(mRecLock);
++        left.swap(mRecFrames);
++    }
++    for (auto& f : left) releaseRecFrame(f);
++}
++
++void Device::releaseRecFrame(const RecFrame& f) {
++    mHal1->ops->release_recording_frame(mHal1, f.opaque);
++}
++
++// Recording frame (NV12, Venus layout) -> output buffer; two threads, rows split between them
++int Device::copyRecTo(const RecFrame& f, camera3_stream_buffer_t& out) {
++    const int w = out.stream->width, h = out.stream->height;
++    const int stride = (w + 127) & ~127, lines = (h + 31) & ~31;
++    if (!f.handle || f.handle->numFds < 1) return -EIO;
++    const int fd = f.handle->data[0];
++    auto it = mRecMaps.find(fd);
++    if (it == mRecMaps.end()) {
++        const size_t need = size_t(stride) * lines + size_t(stride) * ((h + 1) / 2);
++        void* m = mmap(nullptr, need, PROT_READ, MAP_SHARED, fd, 0);
++        if (m == MAP_FAILED) {
++            ALOGE("mapping recording buffer fd %d: %s", fd, strerror(errno));
++            return -EIO;
++        }
++        it = mRecMaps.insert({fd, {static_cast<const uint8_t*>(m), need}}).first;
++    }
++    const uint8_t* sy = it->second.first;
++    const uint8_t* suv = sy + size_t(stride) * lines;
++
++    GraphicBufferMapper& mapper = GraphicBufferMapper::get();
++    buffer_handle_t dh = *out.buffer;
++    android_ycbcr d{};
++    if (mapper.lockYCbCr(dh, GRALLOC_USAGE_SW_WRITE_OFTEN, Rect(w, h), &d) || !d.y) return -EIO;
++    uint8_t* dy = static_cast<uint8_t*>(d.y);
++    uint8_t *cb = static_cast<uint8_t*>(d.cb), *cr = static_cast<uint8_t*>(d.cr);
++    int rc = 0;
++    if (d.chroma_step != 2) {
++        ALOGE("recording into chroma step %zu isn't supported", d.chroma_step);
++        rc = -EINVAL;
++    } else {
++        auto rows = [&](int y0, int y1) {  // even luma rows [y0, y1)
++            libyuv::CopyPlane(sy + size_t(y0) * stride, stride, dy + y0 * d.ystride, d.ystride, w,
++                              y1 - y0);
++            const uint8_t* s = suv + size_t(y0 / 2) * stride;
++            if (cb < cr)
++                libyuv::CopyPlane(s, stride, cb + (y0 / 2) * d.cstride, d.cstride, w, (y1 - y0) / 2);
++            else
++                libyuv::SwapUVPlane(s, stride, cr + (y0 / 2) * d.cstride, d.cstride, w / 2,
++                                    (y1 - y0) / 2);
++        };
++        const int mid = (h / 2) & ~1;
++        std::thread top(rows, 0, mid);
++        rows(mid, h);
++        top.join();
++    }
++    mapper.unlock(dh);
++    return rc;
++}
++
+ // NV21 preview frame -> any YUV 4:2:0 output (NV12/NV21/I420 via lockYCbCr), scaled if needed
+ int Device::copyFrameTo(int index, camera3_stream_buffer_t& out) {
+     Hal1Buffer& src = mBufs[index];
+@@ -1126,6 +1331,18 @@ int Device::copyFrameTo(int index, camera3_stream_buffer_t& out) {
+         mapper.unlock(src.handle);
+         return -EIO;
+     }
++    if (dw == mBufW && dh_ == mBufH && d.chroma_step == 2) {
++        // same size, semi-planar on both sides: one pass
++        uint8_t *cb = static_cast<uint8_t*>(d.cb), *cr = static_cast<uint8_t*>(d.cr);
++        libyuv::CopyPlane(sy, sStride, static_cast<uint8_t*>(d.y), d.ystride, dw, dh_);
++        if (cr < cb)
++            libyuv::CopyPlane(svu, sCStride, cr, d.cstride, (dw + 1) & ~1, (dh_ + 1) / 2);
++        else
++            libyuv::SwapUVPlane(svu, sCStride, cb, d.cstride, (dw + 1) / 2, (dh_ + 1) / 2);
++        mapper.unlock(dh);
++        mapper.unlock(src.handle);
++        return 0;
++    }
+     // to I420 at source size, scale, then write planes in the destination layout
+     std::vector<uint8_t> tmp;
+     const int cw = (mBufW + 1) / 2, ch = (mBufH + 1) / 2;
+@@ -1199,16 +1416,16 @@ int Device::captureJpeg(const Meta& s, camera3_stream_buffer_t& out) {
+         ok = mJpegCond.wait_for(l, std::chrono::nanoseconds(kJpegTimeout),
+                                 [&] { return mJpegDone || mFlushing; });
+     }
+-    // HAL1 stops preview for the picture: restart it
++    // HAL1 stops preview for the picture: restart it (not for a snapshot while recording)
+     {
+         std::lock_guard<std::mutex> l(mHal1Lock);
+-        mPreviewRunning = false;
+-        {
++        if (!mRecording) {
++            mPreviewRunning = false;
+             std::lock_guard<std::mutex> fl(mFrameLock);
+             mLatest = -1;
+         }
+         applySettings(s, false);
+-        startPreviewLocked();
++        startPreviewLocked();  // no-op while it still runs
+     }
+     if (!ok || mJpeg.empty()) {
+         ALOGE("no JPEG from HAL1");
+@@ -1277,11 +1494,30 @@ void Device::handleRequest(PendingRequest& r) {
+     nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
+     int idx = -1;
+     nsecs_t ts = now;
+-    bool haveFrame;
+-    {
++    bool haveFrame = false, haveRec = false, wantsRec = false, wantsPreview = false;
++    for (auto& b : r.buffers) {
++        if (b.stream == mRecStream)
++            wantsRec = true;
++        else if (b.stream->format != HAL_PIXEL_FORMAT_BLOB)
++            wantsPreview = true;
++    }
++    RecFrame recFrame{};
++    if (wantsRec) {
++        StepTimer st{"waitRecFrame", r.frame};
++        haveRec = waitRecFrame(&recFrame);
++        if (haveRec) ts = recFrame.ts;
++    } else if (mRecStream) {
++        drainRecFrames();
++    }
++    if (!mYuvStreams.empty() && (wantsPreview || !wantsRec)) {
++        // the recording stream paces requests that use it; the preview then takes what is newest
+         StepTimer st{"waitFrame", r.frame};
+-        haveFrame = !mYuvStreams.empty() ? waitFrame(now - ms2ns(40), &idx, &ts) : false;
++        nsecs_t pts = ts;
++        haveFrame = waitFrame(now - ms2ns(40), &idx, &pts, wantsRec);
++        if (!haveRec) ts = pts;
+     }
++    if (ts <= mLastResultTs) ts = mLastResultTs + 1;  // must strictly increase
++    mLastResultTs = ts;
+     if (mCb) {
+         camera3_notify_msg_t msg{};
+         msg.type = CAMERA3_MSG_SHUTTER;
+@@ -1290,7 +1526,26 @@ void Device::handleRequest(PendingRequest& r) {
+         mCb->notify(mCb, &msg);
+     }
+     bool error = false;
++    std::thread recCopy;
++    int recRc = -ETIMEDOUT;
++    for (auto& b : r.buffers) {
++        if (b.stream != mRecStream || !haveRec) continue;
++        recCopy = std::thread([this, &b, &recFrame, &recRc] {
++            if (b.acquire_fence >= 0) {
++                sync_wait(b.acquire_fence, 1000);
++                ::close(b.acquire_fence);
++                b.acquire_fence = -1;
++            }
++            nsecs_t t0 = systemTime(SYSTEM_TIME_MONOTONIC);
++            recRc = copyRecTo(recFrame, b);
++            std::lock_guard<std::mutex> sl(mFrameLock);
++            mStats.recNs += systemTime(SYSTEM_TIME_MONOTONIC) - t0;
++            mStats.rec++;
++        });
++    }
++    // preview and JPEG on this thread meanwhile
+     for (auto& b : r.buffers) {
++        if (b.stream == mRecStream) continue;
+         if (b.acquire_fence >= 0) {
+             sync_wait(b.acquire_fence, 1000);
+             ::close(b.acquire_fence);
+@@ -1314,6 +1569,21 @@ void Device::handleRequest(PendingRequest& r) {
+                   b.stream->width, b.stream->height, b.stream->format, rc);
+         }
+     }
++    if (recCopy.joinable()) recCopy.join();
++    if (haveRec) releaseRecFrame(recFrame);
++    for (auto& b : r.buffers) {
++        if (b.stream != mRecStream) continue;
++        if (b.acquire_fence >= 0) {
++            ::close(b.acquire_fence);
++            b.acquire_fence = -1;
++        }
++        b.status = recRc ? CAMERA3_BUFFER_STATUS_ERROR : CAMERA3_BUFFER_STATUS_OK;
++        b.release_fence = -1;
++        if (recRc) {
++            error = true;
++            ALOGW("frame %u: recording buffer failed: %d", r.frame, recRc);
++        }
++    }
+     if (haveFrame) {
+         std::lock_guard<std::mutex> l(mFrameLock);
+         mLocked = -1;
+@@ -1404,6 +1674,7 @@ int Device::flush() {
+         mFlushing = true;
+     }
+     mFrameCond.notify_all();
++    mRecCond.notify_all();
+     mJpegCond.notify_all();
+     // the worker returns every queued request as an error without waiting for frames
+     std::unique_lock<std::mutex> l(mQueueLock);
+@@ -1420,6 +1691,7 @@ int Device::close() {
+     }
+     mQueueCond.notify_all();
+     mFrameCond.notify_all();
++    mRecCond.notify_all();
+     mJpegCond.notify_all();
+     if (mThread.joinable()) mThread.join();
+     if (mHal1) {
+@@ -1505,6 +1777,9 @@ void Device::statsTick() {
+     ALOGI("camera %d stats/s: HAL1 frames %d, dequeue ok %d busy %d, requests served %d, "
+           "avg copy %.1f ms", mId, mStats.enq, mStats.deqOk, mStats.deqBusy, mStats.served,
+           mStats.served ? ns2us(mStats.copyNs) / 1000.0 / mStats.served : 0.0);
++    if (mStats.rec)
++        ALOGI("camera %d recording/s: %d frames, avg copy %.1f ms", mId, mStats.rec,
++              ns2us(mStats.recNs) / 1000.0 / mStats.rec);
+     mStats = {};
+     mStats.since = now;
+ }
+@@ -1552,6 +1827,22 @@ void Device::hal1Data(int32_t msg, const camera_memory_t* data, unsigned int ind
+     }
+ }
+ 
++// Metadata-mode recording buffer: {int type (0 = camera source); native_handle_t* handle}
++void Device::hal1Video(nsecs_t ts, const camera_memory_t* data, unsigned int index) {
++    if (!data || !data->data) return;
++    auto* mem = static_cast<Hal1Mem*>(data->handle);
++    auto* base = static_cast<uint8_t*>(data->data) + size_t(index) * mem->bufSize;
++    native_handle_t* h = nullptr;
++    if (mem->bufSize >= 2 * sizeof(int32_t) && *reinterpret_cast<int32_t*>(base) == 0)
++        memcpy(&h, base + sizeof(int32_t), sizeof(h));
++    const nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
++    if (ts > now || now - ts > s2ns(1)) ts = now;  // not the monotonic clock
++    std::lock_guard<std::mutex> l(mRecLock);
++    mRecSeen = true;
++    mRecFrames.push_back({base, h, ts});
++    mRecCond.notify_all();
++}
++
+ // --- module --------------------------------------------------------------------------------------
+ int loadHal1() {
+     std::lock_guard<std::mutex> l(gModuleLock);
