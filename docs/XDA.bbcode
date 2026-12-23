@@ -26,7 +26,7 @@ The Z1 Compact officially stopped at Android 5.1. Termorola brings it to [B]Andr
 [*]Wi-Fi: WPA2 and WPA2/WPA3-transition networks, DHCP, internet
 [*]Audio: speaker, ringtones and notification sounds, microphone
 [*]Camera: rear (20.7 MP) and front, 30 fps preview, photos, autofocus, tap to focus, zoom, switching, flash and flashlight
-[*]Video: 1080p H.264 recording with sound and hardware H.264 playback
+[*]Video: 4K (3840x2160) and 1080p H.264 recording at 30 fps with sound, and hardware H.264 playback
 [*]Sensors: accelerometer, proximity, light
 [*]Bluetooth, GPS, FM radio
 [*]Vibration
@@ -42,13 +42,10 @@ The Z1 Compact officially stopped at Android 5.1. Termorola brings it to [B]Andr
 [/LIST]
 Reports on any of these, working or not, are very welcome.
 
-[SIZE=4][B]What's new in the current build (22.2-20261219)[/B][/SIZE]
+[SIZE=4][B]What's new in the current build (22.2-20261223)[/B][/SIZE]
 [LIST]
-[*][B]CPU & compiler tuning:[/B] built native userspace with [I]krait[/I] tuning (-mcpu=krait, VFPv4/NEON), interactive governor tuning, and duration-aware touch/fling CPU boosts.
-[*][B]Faster boot & app launches:[/B] disabled build-time UFFD GC (unsupported on kernel 3.4) so ART keeps prebuilt boot/system_server artifacts on /system instead of recompiling them onto /data, and pre-compiled core system apps (Settings, Aperture, Jelly, Contacts, Dialer, DeskClock, Glimpse, LatinIME).
-[*][B]Smoother scrolling:[/B] enabled Android 15 SurfaceFlinger triple-buffering and VSYNC phase offsets.
-[*][B]Storage, I/O & memory:[/B] dropped synchronous [I]discard[/I] on ext4 /data and /cache (relying on Android's idle fstrim), switched eMMC to the BFQ I/O scheduler with 128 KB post-boot read-ahead, and disabled Qualcomm's adaptive LMK so the killer follows ActivityManager's minfree levels.
-[*][B]Kernel & networking fixes:[/B] disabled MSM_RTB register trace logging and unused kernel profiling/debug overhead; fixed IPv6 egress BPF interface attribution and extended struct tcp_info to stop NetworkStack parsing errors.
+[*][B]4K video recording:[/B] the rear camera records 3840x2160 at 30 fps. Open Aperture, switch to video and choose 2160p. The camera adapter now uses the recording stream of Sony's HAL; before, everything came from the preview, which stops at 1080p.
+[*][B]Smoother recording:[/B] the kernel starts writing video to storage earlier, so long 4K clips don't stall every few seconds.
 [/LIST]
 Please report:
 [LIST]
@@ -62,7 +59,7 @@ Please report:
 [SPOILER="Technical details"]
 [LIST]
 [*][B]Kernel 3.4 with backports:[/B] eBPF (the bpf() syscall, maps, bpffs, cgroup-bpf, xt_bpf, the SELinux bpf class) and a cgroup v2 compatibility layer, so Android 15's networking stack runs; FunctionFS async I/O for adb, IFA_FLAGS address messages for Wi-Fi DHCP, OFD locks, renameat2, and fixes for Android 15's memory-pressure daemon.
-[*][B]Camera:[/B] Sony's camera stack only speaks camera HAL1, which Android 15 no longer accepts. Termorola ships a HAL1 to HAL3 adapter that presents both cameras to Android as modern camera devices.
+[*][B]Camera:[/B] Sony's camera stack only speaks camera HAL1, which Android 15 no longer accepts. Termorola ships a HAL1 to HAL3 adapter that presents both cameras to Android as modern camera devices. 4K video goes through HAL1's own recording stream.
 [*][B]Graphics:[/B] Skia's ES2 shader fallback lets Android 15's renderer work with the 2016 Adreno driver.
 [*][B]Boot time:[/B] a small Rust daemon feeds the Snapdragon's hardware random number generator into the kernel's entropy pool. Without it, Android 15's crypto library waits about five minutes at every boot.
 [*][B]SELinux:[/B] enforcing, with Sony's device policies updated for Android 15 and every vendor service confined to its own domain.
