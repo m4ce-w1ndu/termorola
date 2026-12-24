@@ -1,0 +1,55 @@
+From 5b49893a0006dea5c09002a5245aa610c3ccbe83 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 22:05:06 +0100
+Subject: [PATCH] FileUtils: Fall back to a userspace copy when splice from a
+ socket fails
+
+Streamed adb installs failed with "splice failed: EINVAL": the installer
+copies the APK from adbd's unix socket into the session file with
+copyInternalSpliceSocket(), and kernels before 4.2 can't splice from a
+unix socket. If the first splice into the pipe fails with EINVAL or
+ENOSYS, nothing has been read yet, so copy in userspace instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I7020824e1e690ede78c6450c9eba57db20e7a5ff
+---
+ core/java/android/os/FileUtils.java | 19 ++++++++++++++++---
+ 1 file changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/core/java/android/os/FileUtils.java b/core/java/android/os/FileUtils.java
+index a7db5ded7..b3eea7e96 100644
+--- a/core/java/android/os/FileUtils.java
++++ b/core/java/android/os/FileUtils.java
+@@ -536,7 +536,7 @@ public final class FileUtils {
+     @VisibleForTesting
+     public static long copyInternalSpliceSocket(FileDescriptor in, FileDescriptor out, long count,
+             CancellationSignal signal, Executor executor, ProgressListener listener)
+-            throws ErrnoException {
++            throws ErrnoException, IOException {
+         long progress = 0;
+         long checkpoint = 0;
+         long countToRead = count;
+@@ -547,8 +547,21 @@ public final class FileUtils {
+ 
+         while (countToRead > 0 || countInPipe > 0) {
+             if (countToRead > 0) {
+-                t = Os.splice(in, null, pipes[1], null, Math.min(countToRead, COPY_CHECKPOINT_BYTES),
+-                              SPLICE_F_MOVE | SPLICE_F_MORE);
++                try {
++                    t = Os.splice(in, null, pipes[1], null,
++                            Math.min(countToRead, COPY_CHECKPOINT_BYTES),
++                            SPLICE_F_MOVE | SPLICE_F_MORE);
++                } catch (ErrnoException e) {
++                    Os.close(pipes[0]);
++                    Os.close(pipes[1]);
++                    // Kernels before 4.2 can't splice from a unix socket. Nothing has been read
++                    // yet on the first call, so copy in userspace instead.
++                    if ((e.errno == EINVAL || e.errno == ENOSYS) && countToRead == count
++                            && countInPipe == 0) {
++                        return copyInternalUserspace(in, out, count, signal, executor, listener);
++                    }
++                    throw e;
++                }
+                 if (t < 0) {
+                     // splice error
+                     Slog.e(TAG, "splice error, fdIn --> pipe, copy size:" + count +

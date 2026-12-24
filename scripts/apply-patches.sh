@@ -25,6 +25,8 @@ for what in "${@:-kernel lineage-22.2}"; do for w in $what; do
       $GIT -C "$d" am -q --committer-date-is-author-date "$p"/*.patch
       echo "$w $proj: $(ls "$p"/*.patch | wc -l) patches"
     done < "$L"
+    # microG's APKs are too big for git: download them and check their SHA-256
+    F=$S/device/sony/rhine-common/microg/fetch.sh; [ ! -x "$F" ] || "$F"
   fi
 done; done
 # 22.2 also needs: the msm8974 os_pickup links (scripts/sync.sh makes them) and the kernel prebuilt:

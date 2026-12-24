@@ -1,0 +1,997 @@
+From 4fdbd8d9b4efbddd349eb4de2c3e70b0d1dfd733 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:53:40 +0100
+Subject: [PATCH] libril: serve IRadio 1.4
+
+Android 14 and later refuse radios older than IRadio 1.4 and drop the 1.0/1.1
+responses, so the modem was reported as unavailable: no calls, SMS, data or
+emergency calls. Offer 1.4 on top of the version 11 vendor RIL: translate the
+requests that have an older equivalent, answer the others with
+REQUEST_NOT_SUPPORTED, and convert responses and indications.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016Ffw8emH1FcCrQVxnRAxsJ
+Change-Id: I30a4f8adc1f5a259e923a820853cfb5bc0305fec
+---
+ libril/Android.bp          |   3 +
+ libril/radio_v1_4_compat.h | 399 +++++++++++++++++++++++++++++++++++++
+ libril/ril_service.cpp     | 366 +++++++++++++++++++++++++++++-----
+ 3 files changed, 722 insertions(+), 46 deletions(-)
+ create mode 100644 libril/radio_v1_4_compat.h
+
+diff --git a/libril/Android.bp b/libril/Android.bp
+index 1a8cbec..4d830e6 100644
+--- a/libril/Android.bp
++++ b/libril/Android.bp
+@@ -43,6 +43,9 @@ cc_library_shared {
+     shared_libs: [
+         "android.hardware.radio@1.0",
+         "android.hardware.radio@1.1",
++        "android.hardware.radio@1.2",
++        "android.hardware.radio@1.3",
++        "android.hardware.radio@1.4",
+         "libcutils",
+         "libhardware_legacy",
+         "libhidlbase",
+diff --git a/libril/radio_v1_4_compat.h b/libril/radio_v1_4_compat.h
+new file mode 100644
+index 0000000..b1f5943
+--- /dev/null
++++ b/libril/radio_v1_4_compat.h
+@@ -0,0 +1,399 @@
++/*
++ * Copyright (C) 2026 Termorola
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++/*
++ * Conversions between the IRadio 1.0/1.1 structures libril builds from the vendor RIL and the
++ * 1.2/1.4 ones. Android 14 and later only talk to IRadio 1.4 or newer and drop the older
++ * responses, while the vendor RIL here is version 11.
++ */
++
++#pragma once
++
++#include <android/hardware/radio/1.4/types.h>
++
++#include <limits.h>
++#include <string.h>
++
++#include <string>
++#include <vector>
++
++namespace radio_compat {
++
++namespace V1_0 = ::android::hardware::radio::V1_0;
++namespace V1_1 = ::android::hardware::radio::V1_1;
++namespace V1_2 = ::android::hardware::radio::V1_2;
++namespace V1_4 = ::android::hardware::radio::V1_4;
++using ::android::hardware::hidl_string;
++using ::android::hardware::hidl_vec;
++
++// Values the 1.2 HAL defines as "unknown" for asu based fields.
++constexpr uint32_t kRssiUnknown = 99;
++constexpr uint32_t kAsuUnknown = 255;
++
++inline bool isGsmRat(int rat) {
++    return rat == (int) V1_0::RadioTechnology::GPRS || rat == (int) V1_0::RadioTechnology::EDGE
++            || rat == (int) V1_0::RadioTechnology::GSM;
++}
++
++inline bool isWcdmaRat(int rat) {
++    return rat == (int) V1_0::RadioTechnology::UMTS || rat == (int) V1_0::RadioTechnology::HSDPA
++            || rat == (int) V1_0::RadioTechnology::HSUPA
++            || rat == (int) V1_0::RadioTechnology::HSPA
++            || rat == (int) V1_0::RadioTechnology::HSPAP;
++}
++
++/* ---- requests: 1.4 -> 1.0 ---- */
++
++inline V1_0::RadioTechnology toRadioTechnology(V1_4::AccessNetwork network) {
++    switch (network) {
++        case V1_4::AccessNetwork::GERAN: return V1_0::RadioTechnology::GPRS;
++        case V1_4::AccessNetwork::UTRAN: return V1_0::RadioTechnology::HSPA;
++        case V1_4::AccessNetwork::EUTRAN: return V1_0::RadioTechnology::LTE;
++        case V1_4::AccessNetwork::CDMA2000: return V1_0::RadioTechnology::EVDO_A;
++        case V1_4::AccessNetwork::IWLAN: return V1_0::RadioTechnology::IWLAN;
++        default: return V1_0::RadioTechnology::UNKNOWN;
++    }
++}
++
++inline const char *toProtocolString(V1_4::PdpProtocolType type) {
++    switch (type) {
++        case V1_4::PdpProtocolType::IPV6: return "IPV6";
++        case V1_4::PdpProtocolType::IPV4V6: return "IPV4V6";
++        case V1_4::PdpProtocolType::PPP: return "PPP";
++        default: return "IP";
++    }
++}
++
++inline V1_0::DataProfileInfo toDataProfile(const V1_4::DataProfileInfo& in) {
++    V1_0::DataProfileInfo out = {};
++    out.profileId = in.profileId;
++    out.apn = in.apn;
++    out.protocol = toProtocolString(in.protocol);
++    out.roamingProtocol = toProtocolString(in.roamingProtocol);
++    out.authType = in.authType;
++    out.user = in.user;
++    out.password = in.password;
++    out.type = in.type;
++    out.maxConnsTime = in.maxConnsTime;
++    out.maxConns = in.maxConns;
++    out.waitTime = in.waitTime;
++    out.enabled = in.enabled;
++    out.supportedApnTypesBitmap = in.supportedApnTypesBitmap;
++    out.bearerBitmap = in.bearerBitmap;
++    out.mtu = in.mtu;
++    out.mvnoType = V1_0::MvnoType::NONE;
++    out.mvnoMatchData = hidl_string();
++    return out;
++}
++
++constexpr int32_t rafBit(V1_0::RadioTechnology rat) {
++    return 1 << (int) rat;
++}
++
++constexpr int32_t kRafGsm = rafBit(V1_0::RadioTechnology::GSM)
++        | rafBit(V1_0::RadioTechnology::GPRS) | rafBit(V1_0::RadioTechnology::EDGE);
++constexpr int32_t kRafWcdma = rafBit(V1_0::RadioTechnology::UMTS)
++        | rafBit(V1_0::RadioTechnology::HSDPA) | rafBit(V1_0::RadioTechnology::HSUPA)
++        | rafBit(V1_0::RadioTechnology::HSPA) | rafBit(V1_0::RadioTechnology::HSPAP);
++constexpr int32_t kRafCdma = rafBit(V1_0::RadioTechnology::IS95A)
++        | rafBit(V1_0::RadioTechnology::IS95B) | rafBit(V1_0::RadioTechnology::ONE_X_RTT);
++constexpr int32_t kRafEvdo = rafBit(V1_0::RadioTechnology::EVDO_0)
++        | rafBit(V1_0::RadioTechnology::EVDO_A) | rafBit(V1_0::RadioTechnology::EVDO_B)
++        | rafBit(V1_0::RadioTechnology::EHRPD);
++constexpr int32_t kRafLte = rafBit(V1_0::RadioTechnology::LTE)
++        | rafBit(V1_0::RadioTechnology::LTE_CA);
++
++/* The closest RIL_PreferredNetworkType that allows everything in the bitmap. TD-SCDMA and NR are
++ * ignored: this modem has neither. Returns -1 if nothing usable is asked for. */
++inline int toPreferredNetworkType(int32_t raf) {
++    const bool gsm = raf & kRafGsm;
++    const bool wcdma = raf & kRafWcdma;
++    const bool cdma = raf & kRafCdma;
++    const bool evdo = raf & kRafEvdo;
++    const bool lte = raf & kRafLte;
++    const bool threeGpp = gsm || wcdma;
++    const bool threeGpp2 = cdma || evdo;
++
++    if (lte) {
++        if (threeGpp && threeGpp2) return PREF_NET_TYPE_LTE_CMDA_EVDO_GSM_WCDMA;
++        if (threeGpp2) return PREF_NET_TYPE_LTE_CDMA_EVDO;
++        if (gsm) return PREF_NET_TYPE_LTE_GSM_WCDMA;
++        if (wcdma) return PREF_NET_TYPE_LTE_WCDMA;
++        return PREF_NET_TYPE_LTE_ONLY;
++    }
++    if (threeGpp && threeGpp2) return PREF_NET_TYPE_GSM_WCDMA_CDMA_EVDO_AUTO;
++    if (gsm && wcdma) return PREF_NET_TYPE_GSM_WCDMA;
++    if (gsm) return PREF_NET_TYPE_GSM_ONLY;
++    if (wcdma) return PREF_NET_TYPE_WCDMA;
++    if (cdma && evdo) return PREF_NET_TYPE_CDMA_EVDO_AUTO;
++    if (cdma) return PREF_NET_TYPE_CDMA_ONLY;
++    if (evdo) return PREF_NET_TYPE_EVDO_ONLY;
++    return -1;
++}
++
++inline int32_t toRadioAccessFamily(int type) {
++    switch (type) {
++        case PREF_NET_TYPE_GSM_WCDMA:
++        case PREF_NET_TYPE_GSM_WCDMA_AUTO: return kRafGsm | kRafWcdma;
++        case PREF_NET_TYPE_GSM_ONLY: return kRafGsm;
++        case PREF_NET_TYPE_WCDMA: return kRafWcdma;
++        case PREF_NET_TYPE_CDMA_EVDO_AUTO: return kRafCdma | kRafEvdo;
++        case PREF_NET_TYPE_CDMA_ONLY: return kRafCdma;
++        case PREF_NET_TYPE_EVDO_ONLY: return kRafEvdo;
++        case PREF_NET_TYPE_GSM_WCDMA_CDMA_EVDO_AUTO:
++            return kRafGsm | kRafWcdma | kRafCdma | kRafEvdo;
++        case PREF_NET_TYPE_LTE_CDMA_EVDO: return kRafLte | kRafCdma | kRafEvdo;
++        case PREF_NET_TYPE_LTE_GSM_WCDMA: return kRafLte | kRafGsm | kRafWcdma;
++        case PREF_NET_TYPE_LTE_CMDA_EVDO_GSM_WCDMA:
++            return kRafLte | kRafGsm | kRafWcdma | kRafCdma | kRafEvdo;
++        case PREF_NET_TYPE_LTE_ONLY: return kRafLte;
++        case PREF_NET_TYPE_LTE_WCDMA: return kRafLte | kRafWcdma;
++        default: return rafBit(V1_0::RadioTechnology::UNKNOWN);
++    }
++}
++
++/* ---- responses and indications: 1.0 -> 1.2/1.4 ---- */
++
++inline hidl_vec<hidl_string> splitList(const hidl_string& in) {
++    std::vector<hidl_string> out;
++    const std::string s(in.c_str(), in.size());
++    size_t pos = 0;
++    while ((pos = s.find_first_not_of(' ', pos)) != std::string::npos) {
++        size_t end = s.find(' ', pos);
++        if (end == std::string::npos) end = s.size();
++        out.push_back(hidl_string(s.substr(pos, end - pos)));
++        pos = end;
++    }
++    return hidl_vec<hidl_string>(out);
++}
++
++inline V1_4::PdpProtocolType toProtocolType(const hidl_string& in) {
++    const char *s = in.c_str();
++    if (!strcasecmp(s, "IP") || !strcasecmp(s, "IPV4")) return V1_4::PdpProtocolType::IP;
++    if (!strcasecmp(s, "IPV6")) return V1_4::PdpProtocolType::IPV6;
++    if (!strcasecmp(s, "IPV4V6")) return V1_4::PdpProtocolType::IPV4V6;
++    if (!strcasecmp(s, "PPP")) return V1_4::PdpProtocolType::PPP;
++    return V1_4::PdpProtocolType::UNKNOWN;
++}
++
++inline V1_4::SetupDataCallResult toV1_4(const V1_0::SetupDataCallResult& in) {
++    V1_4::SetupDataCallResult out = {};
++    out.cause = (V1_4::DataCallFailCause) in.status;
++    out.suggestedRetryTime = in.suggestedRetryTime;
++    out.cid = in.cid;
++    out.active = (V1_4::DataConnActiveStatus) in.active;
++    out.type = toProtocolType(in.type);
++    out.ifname = in.ifname;
++    out.addresses = splitList(in.addresses);
++    out.dnses = splitList(in.dnses);
++    out.gateways = splitList(in.gateways);
++    out.pcscf = splitList(in.pcscf);
++    out.mtu = in.mtu;
++    return out;
++}
++
++inline hidl_vec<V1_4::SetupDataCallResult> toV1_4(
++        const hidl_vec<V1_0::SetupDataCallResult>& in) {
++    hidl_vec<V1_4::SetupDataCallResult> out;
++    out.resize(in.size());
++    for (size_t i = 0; i < in.size(); i++) out[i] = toV1_4(in[i]);
++    return out;
++}
++
++/* The old "gw" value covers both GSM and WCDMA, the 1.4 structure keeps them apart: rat, the
++ * current voice technology, says which one it is. With any other rat both are filled. */
++inline V1_4::SignalStrength toV1_4(const V1_0::SignalStrength& in, int rat) {
++    V1_4::SignalStrength out = {};
++    out.gsm.signalStrength = kRssiUnknown;
++    out.gsm.bitErrorRate = kRssiUnknown;
++    out.gsm.timingAdvance = INT_MAX;
++    out.wcdma.base.signalStrength = kRssiUnknown;
++    out.wcdma.base.bitErrorRate = kRssiUnknown;
++    out.wcdma.rscp = kAsuUnknown;
++    out.wcdma.ecno = kAsuUnknown;
++    if (!isWcdmaRat(rat)) {
++        out.gsm.signalStrength = in.gw.signalStrength;
++        out.gsm.bitErrorRate = in.gw.bitErrorRate;
++    }
++    if (!isGsmRat(rat)) {
++        out.wcdma.base.signalStrength = in.gw.signalStrength;
++        out.wcdma.base.bitErrorRate = in.gw.bitErrorRate;
++    }
++    out.cdma = in.cdma;
++    out.evdo = in.evdo;
++    out.lte = in.lte;
++    out.tdscdma.signalStrength = kRssiUnknown;
++    out.tdscdma.bitErrorRate = kRssiUnknown;
++    out.tdscdma.rscp = kAsuUnknown;
++    out.nr.ssRsrp = INT_MAX;
++    out.nr.ssRsrq = INT_MAX;
++    out.nr.ssSinr = INT_MAX;
++    out.nr.csiRsrp = INT_MAX;
++    out.nr.csiRsrq = INT_MAX;
++    out.nr.csiSinr = INT_MAX;
++    return out;
++}
++
++inline V1_2::CellIdentityGsm toV1_2(const V1_0::CellIdentityGsm& in) {
++    V1_2::CellIdentityGsm out = {};
++    out.base = in;
++    return out;
++}
++
++inline V1_2::CellIdentityWcdma toV1_2(const V1_0::CellIdentityWcdma& in) {
++    V1_2::CellIdentityWcdma out = {};
++    out.base = in;
++    return out;
++}
++
++inline V1_2::CellIdentityCdma toV1_2(const V1_0::CellIdentityCdma& in) {
++    V1_2::CellIdentityCdma out = {};
++    out.base = in;
++    return out;
++}
++
++inline V1_2::CellIdentityLte toV1_2(const V1_0::CellIdentityLte& in) {
++    V1_2::CellIdentityLte out = {};
++    out.base = in;
++    out.bandwidth = INT_MAX;
++    return out;
++}
++
++inline V1_2::CellIdentityTdscdma toV1_2(const V1_0::CellIdentityTdscdma& in) {
++    V1_2::CellIdentityTdscdma out = {};
++    out.base = in;
++    out.uarfcn = INT_MAX;
++    return out;
++}
++
++template <typename Out, typename In>
++hidl_vec<Out> identitiesToV1_2(const hidl_vec<In>& in) {
++    hidl_vec<Out> out;
++    out.resize(in.size());
++    for (size_t i = 0; i < in.size(); i++) out[i] = toV1_2(in[i]);
++    return out;
++}
++
++inline V1_2::CellIdentity toV1_2(const V1_0::CellIdentity& in) {
++    V1_2::CellIdentity out = {};
++    out.cellInfoType = in.cellInfoType;
++    out.cellIdentityGsm = identitiesToV1_2<V1_2::CellIdentityGsm>(in.cellIdentityGsm);
++    out.cellIdentityWcdma = identitiesToV1_2<V1_2::CellIdentityWcdma>(in.cellIdentityWcdma);
++    out.cellIdentityCdma = identitiesToV1_2<V1_2::CellIdentityCdma>(in.cellIdentityCdma);
++    out.cellIdentityLte = identitiesToV1_2<V1_2::CellIdentityLte>(in.cellIdentityLte);
++    out.cellIdentityTdscdma =
++            identitiesToV1_2<V1_2::CellIdentityTdscdma>(in.cellIdentityTdscdma);
++    return out;
++}
++
++inline V1_2::VoiceRegStateResult toV1_2(const V1_0::VoiceRegStateResult& in) {
++    V1_2::VoiceRegStateResult out = {};
++    out.regState = in.regState;
++    out.rat = in.rat;
++    out.cssSupported = in.cssSupported;
++    out.roamingIndicator = in.roamingIndicator;
++    out.systemIsInPrl = in.systemIsInPrl;
++    out.defaultRoamingIndicator = in.defaultRoamingIndicator;
++    out.reasonForDenial = in.reasonForDenial;
++    out.cellIdentity = toV1_2(in.cellIdentity);
++    return out;
++}
++
++inline V1_4::DataRegStateResult toV1_4(const V1_0::DataRegStateResult& in) {
++    V1_4::DataRegStateResult out = {};
++    out.base.regState = in.regState;
++    out.base.rat = in.rat;
++    out.base.reasonDataDenied = in.reasonDataDenied;
++    out.base.maxDataCalls = in.maxDataCalls;
++    out.base.cellIdentity = toV1_2(in.cellIdentity);
++    return out;
++}
++
++inline hidl_vec<V1_2::Call> toV1_2(const hidl_vec<V1_0::Call>& in) {
++    hidl_vec<V1_2::Call> out;
++    out.resize(in.size());
++    for (size_t i = 0; i < in.size(); i++) {
++        out[i].base = in[i];
++        out[i].audioQuality = V1_2::AudioQuality::UNSPECIFIED;
++    }
++    return out;
++}
++
++/* No ATR, ICCID or EID: the vendor RIL does not report them here. */
++inline V1_4::CardStatus toV1_4(const V1_0::CardStatus& in, int slotId) {
++    V1_4::CardStatus out = {};
++    out.base.base = in;
++    out.base.physicalSlotId = slotId;
++    return out;
++}
++
++/* Entries of a type the conversion does not know are left out. */
++inline hidl_vec<V1_4::CellInfo> toV1_4(const hidl_vec<V1_0::CellInfo>& in) {
++    std::vector<V1_4::CellInfo> out;
++    for (const V1_0::CellInfo& cell : in) {
++        V1_4::CellInfo info = {};
++        info.isRegistered = cell.registered;
++        info.connectionStatus = cell.registered ? V1_2::CellConnectionStatus::PRIMARY_SERVING
++                : V1_2::CellConnectionStatus::NONE;
++        if (cell.gsm.size() == 1) {
++            V1_2::CellInfoGsm gsm = {};
++            gsm.cellIdentityGsm = toV1_2(cell.gsm[0].cellIdentityGsm);
++            gsm.signalStrengthGsm = cell.gsm[0].signalStrengthGsm;
++            info.info.gsm(gsm);
++        } else if (cell.wcdma.size() == 1) {
++            V1_2::CellInfoWcdma wcdma = {};
++            wcdma.cellIdentityWcdma = toV1_2(cell.wcdma[0].cellIdentityWcdma);
++            wcdma.signalStrengthWcdma.base = cell.wcdma[0].signalStrengthWcdma;
++            wcdma.signalStrengthWcdma.rscp = kAsuUnknown;
++            wcdma.signalStrengthWcdma.ecno = kAsuUnknown;
++            info.info.wcdma(wcdma);
++        } else if (cell.cdma.size() == 1) {
++            V1_2::CellInfoCdma cdma = {};
++            cdma.cellIdentityCdma = toV1_2(cell.cdma[0].cellIdentityCdma);
++            cdma.signalStrengthCdma = cell.cdma[0].signalStrengthCdma;
++            cdma.signalStrengthEvdo = cell.cdma[0].signalStrengthEvdo;
++            info.info.cdma(cdma);
++        } else if (cell.lte.size() == 1) {
++            V1_4::CellInfoLte lte = {};
++            lte.base.cellIdentityLte = toV1_2(cell.lte[0].cellIdentityLte);
++            lte.base.signalStrengthLte = cell.lte[0].signalStrengthLte;
++            info.info.lte(lte);
++        } else if (cell.tdscdma.size() == 1) {
++            V1_2::CellInfoTdscdma tdscdma = {};
++            tdscdma.cellIdentityTdscdma = toV1_2(cell.tdscdma[0].cellIdentityTdscdma);
++            tdscdma.signalStrengthTdscdma.signalStrength = kRssiUnknown;
++            tdscdma.signalStrengthTdscdma.bitErrorRate = kRssiUnknown;
++            tdscdma.signalStrengthTdscdma.rscp = kAsuUnknown;
++            info.info.tdscdma(tdscdma);
++        } else {
++            continue;
++        }
++        out.push_back(info);
++    }
++    return hidl_vec<V1_4::CellInfo>(out);
++}
++
++inline V1_4::CarrierRestrictionsWithPriority toV1_4(const V1_0::CarrierRestrictions& in,
++        bool allAllowed) {
++    V1_4::CarrierRestrictionsWithPriority out = {};
++    out.allowedCarriers = in.allowedCarriers;
++    out.excludedCarriers = in.excludedCarriers;
++    // With no lists and no priority everything is allowed.
++    out.allowedCarriersPrioritized = !allAllowed;
++    return out;
++}
++
++}  // namespace radio_compat
+diff --git a/libril/ril_service.cpp b/libril/ril_service.cpp
+index 93e5c99..ce7ba6f 100755
+--- a/libril/ril_service.cpp
++++ b/libril/ril_service.cpp
+@@ -16,10 +16,10 @@
+ 
+ #define LOG_TAG "RILC"
+ 
+-#include <android/hardware/radio/1.1/IRadio.h>
+-#include <android/hardware/radio/1.1/IRadioResponse.h>
+-#include <android/hardware/radio/1.1/IRadioIndication.h>
+-#include <android/hardware/radio/1.1/types.h>
++#include <android/hardware/radio/1.4/IRadio.h>
++#include <android/hardware/radio/1.4/IRadioResponse.h>
++#include <android/hardware/radio/1.4/IRadioIndication.h>
++#include <android/hardware/radio/1.4/types.h>
+ 
+ #include <hwbinder/IPCThreadState.h>
+ #include <hwbinder/ProcessState.h>
+@@ -31,6 +31,10 @@
+ #include <utils/SystemClock.h>
+ #include <inttypes.h>
+ 
++#include <atomic>
++
++#include "radio_v1_4_compat.h"
++
+ #define INVALID_HEX_CHAR 16
+ 
+ using namespace android::hardware::radio;
+@@ -41,6 +45,7 @@ using ::android::hardware::Return;
+ using ::android::hardware::hidl_string;
+ using ::android::hardware::hidl_vec;
+ using ::android::hardware::hidl_array;
++using ::android::hardware::hidl_bitfield;
+ using ::android::hardware::Void;
+ using android::CommandInfo;
+ using android::RequestInfo;
+@@ -113,12 +118,19 @@ void convertRilDataCallListToHal(void *response, size_t responseLen,
+ 
+ void convertRilCellInfoListToHal(void *response, size_t responseLen, hidl_vec<CellInfo>& records);
+ 
+-struct RadioImpl : public V1_1::IRadio {
++// Last registration state seen from the vendor RIL. IRadio 1.4 no longer passes "is roaming" along
++// with data requests, but this RIL has a single protocol field and needs it to choose which one.
++static std::atomic<bool> sDataRoaming(false);
++static std::atomic<int> sVoiceRat(0);
++
++struct RadioImpl : public V1_4::IRadio {
+     int32_t mSlotId;
+     sp<IRadioResponse> mRadioResponse;
+     sp<IRadioIndication> mRadioIndication;
+     sp<V1_1::IRadioResponse> mRadioResponseV1_1;
+     sp<V1_1::IRadioIndication> mRadioIndicationV1_1;
++    sp<V1_4::IRadioResponse> mRadioResponseV1_4;
++    sp<V1_4::IRadioIndication> mRadioIndicationV1_4;
+ 
+     Return<void> setResponseFunctions(
+             const ::android::sp<IRadioResponse>& radioResponse,
+@@ -454,6 +466,53 @@ struct RadioImpl : public V1_1::IRadio {
+     Return<void> setCarrierInfoForImsiEncryption(int32_t serial,
+             const V1_1::ImsiEncryptionInfo& message);
+ 
++    // Methods from ::android::hardware::radio::V1_2::IRadio follow.
++    Return<void> startNetworkScan_1_2(int32_t serial, const V1_2::NetworkScanRequest& request);
++    Return<void> setIndicationFilter_1_2(int32_t serial,
++            hidl_bitfield<V1_2::IndicationFilter> indicationFilter);
++    Return<void> setSignalStrengthReportingCriteria(int32_t serial, int32_t hysteresisMs,
++            int32_t hysteresisDb, const hidl_vec<int32_t>& thresholdsDbm,
++            V1_2::AccessNetwork accessNetwork);
++    Return<void> setLinkCapacityReportingCriteria(int32_t serial, int32_t hysteresisMs,
++            int32_t hysteresisDlKbps, int32_t hysteresisUlKbps,
++            const hidl_vec<int32_t>& thresholdsDownlinkKbps,
++            const hidl_vec<int32_t>& thresholdsUplinkKbps, V1_2::AccessNetwork accessNetwork);
++    Return<void> setupDataCall_1_2(int32_t serial, V1_2::AccessNetwork accessNetwork,
++            const DataProfileInfo& dataProfileInfo, bool modemCognitive, bool roamingAllowed,
++            bool isRoaming, V1_2::DataRequestReason reason,
++            const hidl_vec<hidl_string>& addresses, const hidl_vec<hidl_string>& dnses);
++    Return<void> deactivateDataCall_1_2(int32_t serial, int32_t cid,
++            V1_2::DataRequestReason reason);
++
++    // Methods from ::android::hardware::radio::V1_3::IRadio follow.
++    Return<void> setSystemSelectionChannels(int32_t serial, bool specifyChannels,
++            const hidl_vec<V1_1::RadioAccessSpecifier>& specifiers);
++    Return<void> enableModem(int32_t serial, bool on);
++    Return<void> getModemStackStatus(int32_t serial);
++
++    // Methods from ::android::hardware::radio::V1_4::IRadio follow.
++    Return<void> setupDataCall_1_4(int32_t serial, V1_4::AccessNetwork accessNetwork,
++            const V1_4::DataProfileInfo& dataProfileInfo, bool roamingAllowed,
++            V1_2::DataRequestReason reason, const hidl_vec<hidl_string>& addresses,
++            const hidl_vec<hidl_string>& dnses);
++    Return<void> setInitialAttachApn_1_4(int32_t serial,
++            const V1_4::DataProfileInfo& dataProfileInfo);
++    Return<void> setDataProfile_1_4(int32_t serial,
++            const hidl_vec<V1_4::DataProfileInfo>& profiles);
++    Return<void> emergencyDial(int32_t serial, const Dial& dialInfo,
++            hidl_bitfield<V1_4::EmergencyServiceCategory> categories,
++            const hidl_vec<hidl_string>& urns, V1_4::EmergencyCallRouting routing,
++            bool hasKnownUserIntentEmergency, bool isTesting);
++    Return<void> startNetworkScan_1_4(int32_t serial, const V1_2::NetworkScanRequest& request);
++    Return<void> getPreferredNetworkTypeBitmap(int32_t serial);
++    Return<void> setPreferredNetworkTypeBitmap(int32_t serial,
++            hidl_bitfield<V1_4::RadioAccessFamily> networkTypeBitmap);
++    Return<void> setAllowedCarriers_1_4(int32_t serial,
++            const V1_4::CarrierRestrictionsWithPriority& carriers,
++            V1_4::SimLockMultiSimPolicy multiSimPolicy);
++    Return<void> getAllowedCarriers_1_4(int32_t serial);
++    Return<void> getSignalStrength_1_4(int32_t serial);
++
+     void checkReturnStatus(Return<void>& ret);
+ };
+ 
+@@ -753,6 +812,8 @@ void checkReturnStatus(int32_t slotId, Return<void>& ret, bool isRadioService) {
+             radioService[slotId]->mRadioIndication = NULL;
+             radioService[slotId]->mRadioResponseV1_1 = NULL;
+             radioService[slotId]->mRadioIndicationV1_1 = NULL;
++            radioService[slotId]->mRadioResponseV1_4 = NULL;
++            radioService[slotId]->mRadioIndicationV1_4 = NULL;
+             mCounterRadio[slotId]++;
+         } else {
+             RLOGE("checkReturnStatus: not resetting responseFunctions as they likely "
+@@ -790,6 +851,12 @@ Return<void> RadioImpl::setResponseFunctions(
+         mRadioResponseV1_1 = nullptr;
+         mRadioIndicationV1_1 = nullptr;
+     }
++    mRadioResponseV1_4 = V1_4::IRadioResponse::castFrom(mRadioResponse).withDefault(nullptr);
++    mRadioIndicationV1_4 = V1_4::IRadioIndication::castFrom(mRadioIndication).withDefault(nullptr);
++    if (mRadioResponseV1_4 == nullptr || mRadioIndicationV1_4 == nullptr) {
++        mRadioResponseV1_4 = nullptr;
++        mRadioIndicationV1_4 = nullptr;
++    }
+ 
+     mCounterRadio[mSlotId]++;
+ 
+@@ -2768,6 +2835,159 @@ Return<void> RadioImpl::sendDeviceState(int32_t serial, DeviceStateType deviceSt
+     return Void();
+ }
+ 
++/*
++ * IRadio 1.2, 1.3 and 1.4 requests. The vendor RIL (version 11) predates all of them: what has an
++ * older equivalent is translated to it, the rest is answered with REQUEST_NOT_SUPPORTED.
++ */
++#define SEND_NOT_SUPPORTED(serial, method, ...) do { \
++        pthread_rwlock_t *rwlock = radio::getRadioServiceRwlock(mSlotId); \
++        pthread_rwlock_rdlock(rwlock); \
++        if (mRadioResponseV1_4 != NULL) { \
++            RadioResponseInfo info = {}; \
++            info.type = RadioResponseType::SOLICITED; \
++            info.serial = (serial); \
++            info.error = RadioError::REQUEST_NOT_SUPPORTED; \
++            Return<void> status = mRadioResponseV1_4->method(info, ##__VA_ARGS__); \
++            checkReturnStatus(status); \
++        } else { \
++            RLOGE("%s: mRadioResponseV1_4 == NULL", __FUNCTION__); \
++        } \
++        pthread_rwlock_unlock(rwlock); \
++    } while (0)
++
++Return<void> RadioImpl::startNetworkScan_1_2(int32_t serial,
++        const V1_2::NetworkScanRequest& request) {
++    V1_1::NetworkScanRequest oldRequest = {};
++    oldRequest.type = request.type;
++    oldRequest.interval = request.interval;
++    oldRequest.specifiers = request.specifiers;
++    return startNetworkScan(serial, oldRequest);
++}
++
++Return<void> RadioImpl::setIndicationFilter_1_2(int32_t serial,
++        hidl_bitfield<V1_2::IndicationFilter> indicationFilter) {
++    return setIndicationFilter(serial, (int32_t) indicationFilter);
++}
++
++Return<void> RadioImpl::setSignalStrengthReportingCriteria(int32_t serial,
++        int32_t /* hysteresisMs */, int32_t /* hysteresisDb */,
++        const hidl_vec<int32_t>& /* thresholdsDbm */, V1_2::AccessNetwork /* accessNetwork */) {
++    SEND_NOT_SUPPORTED(serial, setSignalStrengthReportingCriteriaResponse);
++    return Void();
++}
++
++Return<void> RadioImpl::setLinkCapacityReportingCriteria(int32_t serial,
++        int32_t /* hysteresisMs */, int32_t /* hysteresisDlKbps */,
++        int32_t /* hysteresisUlKbps */, const hidl_vec<int32_t>& /* thresholdsDownlinkKbps */,
++        const hidl_vec<int32_t>& /* thresholdsUplinkKbps */,
++        V1_2::AccessNetwork /* accessNetwork */) {
++    SEND_NOT_SUPPORTED(serial, setLinkCapacityReportingCriteriaResponse);
++    return Void();
++}
++
++Return<void> RadioImpl::setupDataCall_1_2(int32_t serial, V1_2::AccessNetwork accessNetwork,
++        const DataProfileInfo& dataProfileInfo, bool modemCognitive, bool roamingAllowed,
++        bool isRoaming, V1_2::DataRequestReason /* reason */,
++        const hidl_vec<hidl_string>& /* addresses */, const hidl_vec<hidl_string>& /* dnses */) {
++    return setupDataCall(serial,
++            radio_compat::toRadioTechnology((V1_4::AccessNetwork) accessNetwork),
++            dataProfileInfo, modemCognitive, roamingAllowed, isRoaming);
++}
++
++Return<void> RadioImpl::deactivateDataCall_1_2(int32_t serial, int32_t cid,
++        V1_2::DataRequestReason reason) {
++    return deactivateDataCall(serial, cid, reason == V1_2::DataRequestReason::SHUTDOWN);
++}
++
++Return<void> RadioImpl::setSystemSelectionChannels(int32_t serial, bool /* specifyChannels */,
++        const hidl_vec<V1_1::RadioAccessSpecifier>& /* specifiers */) {
++    SEND_NOT_SUPPORTED(serial, setSystemSelectionChannelsResponse);
++    return Void();
++}
++
++Return<void> RadioImpl::enableModem(int32_t serial, bool /* on */) {
++    SEND_NOT_SUPPORTED(serial, enableModemResponse);
++    return Void();
++}
++
++Return<void> RadioImpl::getModemStackStatus(int32_t serial) {
++    SEND_NOT_SUPPORTED(serial, getModemStackStatusResponse, true);
++    return Void();
++}
++
++Return<void> RadioImpl::setupDataCall_1_4(int32_t serial, V1_4::AccessNetwork accessNetwork,
++        const V1_4::DataProfileInfo& dataProfileInfo, bool roamingAllowed,
++        V1_2::DataRequestReason /* reason */, const hidl_vec<hidl_string>& /* addresses */,
++        const hidl_vec<hidl_string>& /* dnses */) {
++    return setupDataCall(serial, radio_compat::toRadioTechnology(accessNetwork),
++            radio_compat::toDataProfile(dataProfileInfo), dataProfileInfo.persistent,
++            roamingAllowed, sDataRoaming);
++}
++
++Return<void> RadioImpl::setInitialAttachApn_1_4(int32_t serial,
++        const V1_4::DataProfileInfo& dataProfileInfo) {
++    return setInitialAttachApn(serial, radio_compat::toDataProfile(dataProfileInfo),
++            dataProfileInfo.persistent, sDataRoaming);
++}
++
++Return<void> RadioImpl::setDataProfile_1_4(int32_t serial,
++        const hidl_vec<V1_4::DataProfileInfo>& profiles) {
++    hidl_vec<DataProfileInfo> oldProfiles;
++    oldProfiles.resize(profiles.size());
++    for (size_t i = 0; i < profiles.size(); i++) {
++        oldProfiles[i] = radio_compat::toDataProfile(profiles[i]);
++    }
++    return setDataProfile(serial, oldProfiles, sDataRoaming);
++}
++
++// The vendor RIL recognizes emergency numbers by itself in a normal dial request.
++Return<void> RadioImpl::emergencyDial(int32_t serial, const Dial& dialInfo,
++        hidl_bitfield<V1_4::EmergencyServiceCategory> /* categories */,
++        const hidl_vec<hidl_string>& /* urns */, V1_4::EmergencyCallRouting /* routing */,
++        bool /* hasKnownUserIntentEmergency */, bool /* isTesting */) {
++    return dial(serial, dialInfo);
++}
++
++Return<void> RadioImpl::startNetworkScan_1_4(int32_t serial,
++        const V1_2::NetworkScanRequest& request) {
++    return startNetworkScan_1_2(serial, request);
++}
++
++Return<void> RadioImpl::getPreferredNetworkTypeBitmap(int32_t serial) {
++    return getPreferredNetworkType(serial);
++}
++
++Return<void> RadioImpl::setPreferredNetworkTypeBitmap(int32_t serial,
++        hidl_bitfield<V1_4::RadioAccessFamily> networkTypeBitmap) {
++    int type = radio_compat::toPreferredNetworkType((int32_t) networkTypeBitmap);
++    RLOGD("setPreferredNetworkTypeBitmap: 0x%x -> %d", (int32_t) networkTypeBitmap, type);
++    if (type < 0) {
++        RequestInfo *pRI = android::addRequestToList(serial, mSlotId,
++                RIL_REQUEST_SET_PREFERRED_NETWORK_TYPE);
++        if (pRI != NULL) sendErrorResponse(pRI, RIL_E_INVALID_ARGUMENTS);
++        return Void();
++    }
++    return setPreferredNetworkType(serial, (PreferredNetworkType) type);
++}
++
++Return<void> RadioImpl::setAllowedCarriers_1_4(int32_t serial,
++        const V1_4::CarrierRestrictionsWithPriority& carriers,
++        V1_4::SimLockMultiSimPolicy /* multiSimPolicy */) {
++    CarrierRestrictions oldCarriers = {};
++    oldCarriers.allowedCarriers = carriers.allowedCarriers;
++    oldCarriers.excludedCarriers = carriers.excludedCarriers;
++    return setAllowedCarriers(serial, carriers.allowedCarriers.size() == 0
++            && carriers.excludedCarriers.size() == 0, oldCarriers);
++}
++
++Return<void> RadioImpl::getAllowedCarriers_1_4(int32_t serial) {
++    return getAllowedCarriers(serial);
++}
++
++Return<void> RadioImpl::getSignalStrength_1_4(int32_t serial) {
++    return getSignalStrength(serial);
++}
++
+ Return<void> RadioImpl::setIndicationFilter(int32_t serial, int32_t indicationFilter) {
+ #if VDBG
+     RLOGD("setIndicationFilter: serial %d", serial);
+@@ -3002,8 +3222,11 @@ int radio::getIccCardStatusResponse(int slotId,
+             }
+         }
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioResponse->
+-                getIccCardStatusResponse(responseInfo, cardStatus);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getIccCardStatusResponse_1_4(responseInfo,
++                        radio_compat::toV1_4(cardStatus, slotId))
++                : radioService[slotId]->mRadioResponse->getIccCardStatusResponse(
++                        responseInfo, cardStatus);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getIccCardStatusResponse: radioService[%d]->mRadioResponse == NULL", slotId);
+@@ -3208,8 +3431,11 @@ int radio::getCurrentCallsResponse(int slotId,
+             }
+         }
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioResponse->
+-                getCurrentCallsResponse(responseInfo, calls);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getCurrentCallsResponse_1_2(responseInfo,
++                        radio_compat::toV1_2(calls))
++                : radioService[slotId]->mRadioResponse->getCurrentCallsResponse(
++                        responseInfo, calls);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getCurrentCallsResponse: radioService[%d]->mRadioResponse == NULL", slotId);
+@@ -3443,8 +3669,11 @@ int radio::getSignalStrengthResponse(int slotId,
+             convertRilSignalStrengthToHal(response, responseLen, signalStrength);
+         }
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioResponse->getSignalStrengthResponse(
+-                responseInfo, signalStrength);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getSignalStrengthResponse_1_4(responseInfo,
++                        radio_compat::toV1_4(signalStrength, sVoiceRat))
++                : radioService[slotId]->mRadioResponse->getSignalStrengthResponse(
++                        responseInfo, signalStrength);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getSignalStrengthResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -3847,9 +4076,13 @@ int radio::getVoiceRegistrationStateResponse(int slotId,
+             }
+         }
+ 
+-        Return<void> retStatus =
+-                radioService[slotId]->mRadioResponse->getVoiceRegistrationStateResponse(
+-                responseInfo, voiceRegResponse);
++        if (responseInfo.error == RadioError::NONE) sVoiceRat = voiceRegResponse.rat;
++
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getVoiceRegistrationStateResponse_1_2(
++                        responseInfo, radio_compat::toV1_2(voiceRegResponse))
++                : radioService[slotId]->mRadioResponse->getVoiceRegistrationStateResponse(
++                        responseInfo, voiceRegResponse);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getVoiceRegistrationStateResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -3903,9 +4136,15 @@ int radio::getDataRegistrationStateResponse(int slotId,
+             }
+         }
+ 
+-        Return<void> retStatus =
+-                radioService[slotId]->mRadioResponse->getDataRegistrationStateResponse(responseInfo,
+-                dataRegResponse);
++        if (responseInfo.error == RadioError::NONE) {
++            sDataRoaming = dataRegResponse.regState == RegState::REG_ROAMING;
++        }
++
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getDataRegistrationStateResponse_1_4(
++                        responseInfo, radio_compat::toV1_4(dataRegResponse))
++                : radioService[slotId]->mRadioResponse->getDataRegistrationStateResponse(
++                        responseInfo, dataRegResponse);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getDataRegistrationStateResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -4087,8 +4326,11 @@ int radio::setupDataCallResponse(int slotId,
+             convertRilDataCallToHal((RIL_Data_Call_Response_v6 *) response, result);
+         }
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioResponse->setupDataCallResponse(
+-                responseInfo, result);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->setupDataCallResponse_1_4(responseInfo,
++                        radio_compat::toV1_4(result))
++                : radioService[slotId]->mRadioResponse->setupDataCallResponse(
++                        responseInfo, result);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("setupDataCallResponse: radioService[%d]->mRadioResponse == NULL", slotId);
+@@ -4773,8 +5015,10 @@ int radio::getDataCallListResponse(int slotId,
+             convertRilDataCallListToHal(response, responseLen, ret);
+         }
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioResponse->getDataCallListResponse(
+-                responseInfo, ret);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getDataCallListResponse_1_4(responseInfo,
++                        radio_compat::toV1_4(ret))
++                : radioService[slotId]->mRadioResponse->getDataCallListResponse(responseInfo, ret);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getDataCallListResponse: radioService[%d]->mRadioResponse == NULL", slotId);
+@@ -4996,9 +5240,10 @@ int radio::setPreferredNetworkTypeResponse(int slotId,
+     if (radioService[slotId]->mRadioResponse != NULL) {
+         RadioResponseInfo responseInfo = {};
+         populateResponseInfo(responseInfo, serial, responseType, e);
+-        Return<void> retStatus
+-                = radioService[slotId]->mRadioResponse->setPreferredNetworkTypeResponse(
+-                responseInfo);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->setPreferredNetworkTypeBitmapResponse(responseInfo)
++                : radioService[slotId]->mRadioResponse->setPreferredNetworkTypeResponse(
++                        responseInfo);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("setPreferredNetworkTypeResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -5019,9 +5264,11 @@ int radio::getPreferredNetworkTypeResponse(int slotId,
+     if (radioService[slotId]->mRadioResponse != NULL) {
+         RadioResponseInfo responseInfo = {};
+         int ret = responseInt(responseInfo, serial, responseType, e, response, responseLen);
+-        Return<void> retStatus
+-                = radioService[slotId]->mRadioResponse->getPreferredNetworkTypeResponse(
+-                responseInfo, (PreferredNetworkType) ret);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getPreferredNetworkTypeBitmapResponse(
++                        responseInfo, radio_compat::toRadioAccessFamily(ret))
++                : radioService[slotId]->mRadioResponse->getPreferredNetworkTypeResponse(
++                        responseInfo, (PreferredNetworkType) ret);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getPreferredNetworkTypeResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -5862,8 +6109,10 @@ int radio::getCellInfoListResponse(int slotId,
+             convertRilCellInfoListToHal(response, responseLen, ret);
+         }
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioResponse->getCellInfoListResponse(
+-                responseInfo, ret);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getCellInfoListResponse_1_4(responseInfo,
++                        radio_compat::toV1_4(ret))
++                : radioService[slotId]->mRadioResponse->getCellInfoListResponse(responseInfo, ret);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getCellInfoListResponse: radioService[%d]->mRadioResponse == NULL", slotId);
+@@ -6493,9 +6742,10 @@ int radio::setAllowedCarriersResponse(int slotId,
+     if (radioService[slotId]->mRadioResponse != NULL) {
+         RadioResponseInfo responseInfo = {};
+         int ret = responseInt(responseInfo, serial, responseType, e, response, responseLen);
+-        Return<void> retStatus
+-                = radioService[slotId]->mRadioResponse->setAllowedCarriersResponse(responseInfo,
+-                ret);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->setAllowedCarriersResponse_1_4(responseInfo)
++                : radioService[slotId]->mRadioResponse->setAllowedCarriersResponse(
++                        responseInfo, ret);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("setAllowedCarriersResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -6553,9 +6803,12 @@ int radio::getAllowedCarriersResponse(int slotId,
+             }
+         }
+ 
+-        Return<void> retStatus
+-                = radioService[slotId]->mRadioResponse->getAllowedCarriersResponse(responseInfo,
+-                allAllowed, carrierInfo);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->getAllowedCarriersResponse_1_4(responseInfo,
++                        radio_compat::toV1_4(carrierInfo, allAllowed),
++                        V1_4::SimLockMultiSimPolicy::NO_MULTISIM_POLICY)
++                : radioService[slotId]->mRadioResponse->getAllowedCarriersResponse(
++                        responseInfo, allAllowed, carrierInfo);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("getAllowedCarriersResponse: radioService[%d]->mRadioResponse == NULL",
+@@ -6661,8 +6914,9 @@ int radio::startNetworkScanResponse(int slotId, int responseType, int serial, RI
+     if (radioService[slotId]->mRadioResponseV1_1 != NULL) {
+         RadioResponseInfo responseInfo = {};
+         populateResponseInfo(responseInfo, serial, responseType, e);
+-        Return<void> retStatus
+-                = radioService[slotId]->mRadioResponseV1_1->startNetworkScanResponse(responseInfo);
++        Return<void> retStatus = radioService[slotId]->mRadioResponseV1_4 != NULL
++                ? radioService[slotId]->mRadioResponseV1_4->startNetworkScanResponse_1_4(responseInfo)
++                : radioService[slotId]->mRadioResponseV1_1->startNetworkScanResponse(responseInfo);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("startNetworkScanResponse: radioService[%d]->mRadioResponseV1_1 == NULL", slotId);
+@@ -7089,8 +7343,12 @@ int radio::currentSignalStrengthInd(int slotId,
+ #if VDBG
+         RLOGD("currentSignalStrengthInd");
+ #endif
+-        Return<void> retStatus = radioService[slotId]->mRadioIndication->currentSignalStrength(
+-                convertIntToRadioIndicationType(indicationType), signalStrength);
++        Return<void> retStatus = radioService[slotId]->mRadioIndicationV1_4 != NULL
++                ? radioService[slotId]->mRadioIndicationV1_4->currentSignalStrength_1_4(
++                        convertIntToRadioIndicationType(indicationType),
++                        radio_compat::toV1_4(signalStrength, sVoiceRat))
++                : radioService[slotId]->mRadioIndication->currentSignalStrength(
++                        convertIntToRadioIndicationType(indicationType), signalStrength);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("currentSignalStrengthInd: radioService[%d]->mRadioIndication == NULL",
+@@ -7189,8 +7447,12 @@ int radio::dataCallListChangedInd(int slotId,
+ #if VDBG
+         RLOGD("dataCallListChangedInd");
+ #endif
+-        Return<void> retStatus = radioService[slotId]->mRadioIndication->dataCallListChanged(
+-                convertIntToRadioIndicationType(indicationType), dcList);
++        Return<void> retStatus = radioService[slotId]->mRadioIndicationV1_4 != NULL
++                ? radioService[slotId]->mRadioIndicationV1_4->dataCallListChanged_1_4(
++                        convertIntToRadioIndicationType(indicationType),
++                        radio_compat::toV1_4(dcList))
++                : radioService[slotId]->mRadioIndication->dataCallListChanged(
++                        convertIntToRadioIndicationType(indicationType), dcList);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("dataCallListChangedInd: radioService[%d]->mRadioIndication == NULL", slotId);
+@@ -8076,8 +8338,12 @@ int radio::cellInfoListInd(int slotId,
+ #if VDBG
+         RLOGD("cellInfoListInd");
+ #endif
+-        Return<void> retStatus = radioService[slotId]->mRadioIndication->cellInfoList(
+-                convertIntToRadioIndicationType(indicationType), records);
++        Return<void> retStatus = radioService[slotId]->mRadioIndicationV1_4 != NULL
++                ? radioService[slotId]->mRadioIndicationV1_4->cellInfoList_1_4(
++                        convertIntToRadioIndicationType(indicationType),
++                        radio_compat::toV1_4(records))
++                : radioService[slotId]->mRadioIndication->cellInfoList(
++                        convertIntToRadioIndicationType(indicationType), records);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("cellInfoListInd: radioService[%d]->mRadioIndication == NULL", slotId);
+@@ -8469,8 +8735,16 @@ int radio::networkScanResultInd(int slotId,
+                 networkScanResult->network_infos_length * sizeof(RIL_CellInfo_v12),
+                 result.networkInfos);
+ 
+-        Return<void> retStatus = radioService[slotId]->mRadioIndicationV1_1->networkScanResult(
+-                convertIntToRadioIndicationType(indicationType), result);
++        V1_4::NetworkScanResult result14 = {};
++        result14.status = result.status;
++        result14.error = result.error;
++        result14.networkInfos = radio_compat::toV1_4(result.networkInfos);
++
++        Return<void> retStatus = radioService[slotId]->mRadioIndicationV1_4 != NULL
++                ? radioService[slotId]->mRadioIndicationV1_4->networkScanResult_1_4(
++                        convertIntToRadioIndicationType(indicationType), result14)
++                : radioService[slotId]->mRadioIndicationV1_1->networkScanResult(
++                        convertIntToRadioIndicationType(indicationType), result);
+         radioService[slotId]->checkReturnStatus(retStatus);
+     } else {
+         RLOGE("networkScanResultInd: radioService[%d]->mRadioIndicationV1_1 == NULL", slotId);
+@@ -8562,7 +8836,7 @@ void radio::registerService(RIL_RadioFunctions *callbacks, CommandInfo *commands
+ 
+         radioService[i] = new RadioImpl;
+         radioService[i]->mSlotId = i;
+-        RLOGD("registerService: starting android::hardware::radio::V1_1::IRadio %s",
++        RLOGD("registerService: starting android::hardware::radio::V1_4::IRadio %s",
+                 serviceNames[i]);
+         (void) radioService[i]->registerAsService(serviceNames[i]);
+ 

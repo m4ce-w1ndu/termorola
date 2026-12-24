@@ -1,0 +1,62 @@
+From c8af22279016f0fb980b24f2bff35ece15ec2ef8 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 22:04:34 +0100
+Subject: [PATCH] rhine-common: smoother UI, same CPU tuning as Termorola 24.0
+
+Four cores while the screen is on, longer and higher touch boost, a more eager governor and low CPU weight for background apps.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016Ffw8emH1FcCrQVxnRAxsJ
+---
+ rootdir/init.qcom.power.rc | 26 ++++++++++++++++++++------
+ 1 file changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/rootdir/init.qcom.power.rc b/rootdir/init.qcom.power.rc
+index 288243e..3331c48 100644
+--- a/rootdir/init.qcom.power.rc
++++ b/rootdir/init.qcom.power.rc
+@@ -57,11 +57,11 @@ on property:sys.boot_completed=1
+     write /sys/devices/system/cpu/cpu1/cpufreq/scaling_governor interactive
+     write /sys/devices/system/cpu/cpu2/cpufreq/scaling_governor interactive
+     write /sys/devices/system/cpu/cpu3/cpufreq/scaling_governor interactive
+-    write /sys/devices/system/cpu/cpufreq/interactive/above_hispeed_delay "19000 1400000:39000 1700000:19000"
+-    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 90
+-    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 1497600
++    write /sys/devices/system/cpu/cpufreq/interactive/above_hispeed_delay "19000 1400000:20000 1700000:19000"
++    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 80
++    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 1728000
+     write /sys/devices/system/cpu/cpufreq/interactive/io_is_busy 1
+-    write /sys/devices/system/cpu/cpufreq/interactive/target_loads "80 1190400:85 1497600:90 1728000:95"
++    write /sys/devices/system/cpu/cpufreq/interactive/target_loads "75 1190400:80 1497600:85 1728000:90"
+     write /sys/devices/system/cpu/cpufreq/interactive/min_sample_time 40000
+     write /sys/devices/system/cpu/cpufreq/interactive/timer_rate 20000
+     write /sys/devices/system/cpu/cpufreq/interactive/sampling_down_factor 40000
+@@ -90,8 +90,11 @@ on property:sys.boot_completed=1
+ 
+     write /sys/module/cpu_boost/parameters/boost_ms 20
+     write /sys/module/cpu_boost/parameters/sync_threshold 1497600
+-    write /sys/module/cpu_boost/parameters/input_boost_freq 1190400
+-    write /sys/module/cpu_boost/parameters/input_boost_ms 40
++    write /sys/module/cpu_boost/parameters/input_boost_freq 1958400
++    write /sys/module/cpu_boost/parameters/input_boost_ms 600
++
++    # Background apps give way to the UI when the CPU is busy (same weight as AOSP's old bg_non_interactive)
++    write /dev/cpuctl/background/cpu.shares 52
+ 
+     # Set max mA current for usb/dc charger
+     write /sys/class/power_supply/qpnp-dc/current_max 1800000
+@@ -104,3 +107,14 @@ on property:sys.boot_completed=1
+     write /sys/block/mmcblk0/queue/add_random 0
+     rm /data/system/perfd/default_values
+     start mpdecision
++
++# Keep all four cores online while the screen is on: mpdecision parks two of them and
++# brings them back too late for UI animations. The power HAL sets the property.
++on property:sys.boot_completed=1 && property:vendor.power.interactive=1
++    stop mpdecision
++    write /sys/devices/system/cpu/cpu1/online 1
++    write /sys/devices/system/cpu/cpu2/online 1
++    write /sys/devices/system/cpu/cpu3/online 1
++
++on property:sys.boot_completed=1 && property:vendor.power.interactive=0
++    start mpdecision

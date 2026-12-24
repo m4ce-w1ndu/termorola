@@ -29,11 +29,11 @@ Android 15. The goal: a lean, usable daily system for a small phone with 2 GB of
 | Sensors | accelerometer, proximity, light |
 | Vibration | yes |
 | Bluetooth, GPS, FM radio | yes |
-| Modem | RIL starts and talks to the modem; calls, SMS and mobile data are **not tested yet** |
-| Video recording | 1080p H.264 with sound (hardware encoder) |
+| Modem | the radio starts and finds the network; calls, SMS and mobile data are **not tested with a SIM yet** |
+| Video recording | 4K (3840x2160) and 1080p H.264 at 30 fps with sound (hardware encoder) |
 | Video playback | hardware H.264 decoding |
 | Security | SELinux **enforcing**, adb off by default, signed with release keys |
-| Google apps | not included; [microG](https://microg.org/) is planned |
+| Google apps | not included; [microG](https://microg.org/) takes their place (Play Integrity does not pass, so some banking apps may refuse to run) |
 | Google Camera | not supported (needs camera features Sony's driver stack does not expose) |
 
 ## How it works

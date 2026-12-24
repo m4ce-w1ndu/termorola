@@ -1,0 +1,1053 @@
+From 346395da9f9d363c4ae585a6ebc3c41a17424f8b Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 21:59:10 +0100
+Subject: [PATCH] LineageParts: replace Easter Egg with Termorola crown mark
+ and pixel mascot arcade
+
+Stage 1 (PlatLogoActivity): animated concentric rings in curated Termorola
+obsidian/teal palettes (#000000/#2fc5b4/#8de3d9/#eef0f3) framing the
+mural-crown Termorola mark, pinch-to-zoom, tap to cycle palettes, and
+5 taps + long-press to launch Stage 2.
+
+Stage 2 (Ocquarium): interactive pixel-art arcade toy featuring the
+unmodified 32x56 termorola_character.png rendered with nearest-neighbor
+integer scaling over a retro terminal grid & starfield; tap to jump /
+double-jump or drag & toss to catch drifting crown marks and kernel badges.
+
+Change-Id: Ibbbb0651f5937270108432cc3910dceee052d6d6
+---
+ res/drawable-nodpi/octo_bg_lineage.xml        |  16 +-
+ res/drawable-nodpi/termorola_character.png    | Bin 0 -> 6697 bytes
+ res/drawable/termorola_mark_crown.xml         |  27 +
+ res/values/strings.xml                        |   2 +-
+ .../lineageparts/egg/octo/Ocquarium.java      | 479 ++++++++++++++++--
+ .../lineageparts/logo/PlatLogoActivity.java   | 254 ++++------
+ 6 files changed, 568 insertions(+), 210 deletions(-)
+ create mode 100644 res/drawable-nodpi/termorola_character.png
+ create mode 100644 res/drawable/termorola_mark_crown.xml
+
+diff --git a/res/drawable-nodpi/octo_bg_lineage.xml b/res/drawable-nodpi/octo_bg_lineage.xml
+index 8de5a0b..8ad7553 100644
+--- a/res/drawable-nodpi/octo_bg_lineage.xml
++++ b/res/drawable-nodpi/octo_bg_lineage.xml
+@@ -1,13 +1,9 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!--
+-     SPDX-FileCopyrightText: 2017 The Android Open Source Project
+-     SPDX-FileCopyrightText: 2017 The LineageOS Project
+-     SPDX-License-Identifier: Apache-2.0
+--->
+ <shape xmlns:android="http://schemas.android.com/apk/res/android">
+-    <gradient android:angle="-90"
+-        android:startColor="#FF167c80"
+-        android:endColor="#FF084A4C"
+-        android:type="linear"
+-        />
++    <gradient
++        android:angle="-90"
++        android:startColor="#FF000000"
++        android:centerColor="#FF071B19"
++        android:endColor="#FF0E3430"
++        android:type="linear" />
+ </shape>
+diff --git a/res/drawable-nodpi/termorola_character.png b/res/drawable-nodpi/termorola_character.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..747f267e31c5e8e07b8bb553f4cb0feff62d6a5e
+GIT binary patch
+literal 6697
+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
+TdMx@ARAzX(`njxgN@xNAAb`$C
+
+literal 0
+HcmV?d00001
+
+diff --git a/res/drawable/termorola_mark_crown.xml b/res/drawable/termorola_mark_crown.xml
+new file mode 100644
+index 0000000..b403415
+--- /dev/null
++++ b/res/drawable/termorola_mark_crown.xml
+@@ -0,0 +1,27 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Termorola crown mark (from branding/termorola-mark-crown.svg)
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="100dp"
++    android:height="100dp"
++    android:viewportWidth="100"
++    android:viewportHeight="100">
++
++    <path
++        android:pathData="M8,26V68c0,13 11,24 24,24h36c13,0 24,-11 24,-24V26M8,26h9V12h12v14h10V12h22v14h10V12h12v14h9"
++        android:strokeColor="#2fc5b4"
++        android:strokeWidth="6"
++        android:strokeLineJoin="round"
++        android:strokeLineCap="round" />
++
++    <path
++        android:pathData="M40,38v28c0,5 3,8 9,8h9M30,49h28"
++        android:strokeColor="#eef0f3"
++        android:strokeWidth="8"
++        android:strokeLineCap="round" />
++
++    <path
++        android:pathData="M70,65a5,5 0 1,0 0,10a5,5 0 1,0 0,-10z"
++        android:fillColor="#2fc5b4" />
++</vector>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index d7fa869..071d338 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -641,7 +641,7 @@
+     <string name="touchscreen_gesture_action_ambient_display">Show ambient display</string>
+ 
+     <!-- Egg: Title for the easter egg activity -->
+-    <string name="egg_title" translatable="false">LineageOS Easter Egg</string>
++    <string name="egg_title" translatable="false">Termorola Easter Egg</string>
+ 
+     <!-- Trust interface -->
+     <string name="trust_title" translatable="false">@*lineageos.platform:string/trust_feature_name</string>
+diff --git a/src/org/lineageos/lineageparts/egg/octo/Ocquarium.java b/src/org/lineageos/lineageparts/egg/octo/Ocquarium.java
+index 4276eef..0cd4c97 100644
+--- a/src/org/lineageos/lineageparts/egg/octo/Ocquarium.java
++++ b/src/org/lineageos/lineageparts/egg/octo/Ocquarium.java
+@@ -1,69 +1,460 @@
+ /*
+  * SPDX-FileCopyrightText: 2010 The Android Open Source Project
+- * SPDX-FileCopyrightText: 2017 The LineageOS Project
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-FileCopyrightText: Termorola
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+ package org.lineageos.lineageparts.egg.octo;
+ 
++import android.animation.TimeAnimator;
+ import android.app.Activity;
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Paint;
++import android.graphics.Rect;
++import android.graphics.RectF;
++import android.graphics.Typeface;
++import android.graphics.drawable.Drawable;
+ import android.os.Bundle;
+ import android.view.MotionEvent;
+ import android.view.View;
+-import android.view.ViewGroup;
+-import android.widget.FrameLayout;
+-import android.widget.ImageView;
+ 
+ import org.lineageos.lineageparts.R;
+ 
++import java.util.ArrayList;
++import java.util.Iterator;
++import java.util.List;
++import java.util.Random;
++
++/**
++ * Termorola Stage 2 Easter Egg: interactive pixel-art mascot arcade toy.
++ * Tap to jump/double-jump or drag & toss the Termorola character to catch
++ * drifting crown marks and kernel badges.
++ */
+ public class Ocquarium extends Activity {
++    private static final String PREFS = "termorola_egg";
++    private static final String KEY_HI = "hi_score";
++
++    private TermorolaArcadeView mView;
++    private TimeAnimator mAnim;
+ 
+     @Override
+     protected void onCreate(Bundle savedInstanceState) {
+-
+         super.onCreate(savedInstanceState);
+-        final float dp = getResources().getDisplayMetrics().density;
+-
+         getWindow().setBackgroundDrawableResource(R.drawable.octo_bg_lineage);
++        mView = new TermorolaArcadeView(this);
++        setContentView(mView);
++    }
+ 
+-        FrameLayout bg = new FrameLayout(this);
+-        setContentView(bg);
+-        bg.setAlpha(0f);
+-        bg.animate().setStartDelay(500).setDuration(5000).alpha(1f).start();
+-
+-        ImageView imageView = new ImageView(this);
+-        bg.addView(imageView, new FrameLayout.LayoutParams(
+-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+-
+-        final OctopusDrawable octo = new OctopusDrawable(getApplicationContext());
+-        octo.setSizePx((int) (OctopusDrawable.randfrange(40f, 180f) * dp));
+-        imageView.setImageDrawable(octo);
+-        octo.startDrift();
+-
+-        imageView.setOnTouchListener(new View.OnTouchListener() {
+-            boolean touching;
+-            @Override
+-            public boolean onTouch(View view, MotionEvent motionEvent) {
+-                switch (motionEvent.getActionMasked()) {
+-                    case MotionEvent.ACTION_DOWN:
+-                        if (octo.hitTest(motionEvent.getX(), motionEvent.getY())) {
+-                            touching = true;
+-                            octo.stopDrift();
+-                        }
+-                        break;
+-                    case MotionEvent.ACTION_MOVE:
+-                        if (touching) {
+-                            octo.moveTo(motionEvent.getX(), motionEvent.getY());
+-                        }
+-                        break;
+-                    case MotionEvent.ACTION_UP:
+-                    case MotionEvent.ACTION_CANCEL:
+-                        touching = false;
+-                        octo.startDrift();
+-                        break;
++    @Override
++    protected void onStart() {
++        super.onStart();
++        mAnim = new TimeAnimator();
++        mAnim.setTimeListener((animation, totalTime, deltaTime) -> {
++            float dt = Math.min(deltaTime / 1000f, 0.05f);
++            mView.step(dt, totalTime);
++            mView.invalidate();
++        });
++        mAnim.start();
++    }
++
++    @Override
++    protected void onStop() {
++        if (mAnim != null) {
++            mAnim.cancel();
++            mAnim = null;
++        }
++        super.onStop();
++    }
++
++    private static final class Collectible {
++        float x, y, vx, bobPhase;
++        boolean isCrown;
++        String label;
++        int points;
++    }
++
++    private static final class Particle {
++        float x, y, vx, vy, life, maxLife, size;
++        int color;
++    }
++
++    private static final class Star {
++        float xFrac, yFrac, speed, size;
++        int alpha;
++    }
++
++    private static final class TermorolaArcadeView extends View {
++        private static final String[] BADGES = { "3.4", "eBPF", "A17", "24.0", "KRAIT" };
++
++        private final Random mRng = new Random();
++        private final SharedPreferences mPrefs;
++        private final Bitmap mMascot;
++        private final Drawable mCrown;
++
++        private final Paint mSpritePaint = new Paint();
++        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Paint mHudPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Paint mBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Rect mSrcRect = new Rect();
++        private final RectF mDstRect = new RectF();
++
++        private final List<Collectible> mItems = new ArrayList<>();
++        private final List<Particle> mParticles = new ArrayList<>();
++        private final List<Star> mStars = new ArrayList<>();
++
++        private float mDP;
++        private int mPixelScale = 4;
++        private float mCharW, mCharH;
++        private float mGroundY;
++
++        private float mX, mY, mVx, mVy;
++        private int mJumpsLeft = 2;
++        private boolean mDragging = false;
++        private float mLastTouchX, mLastTouchY;
++        private float mDragOffX, mDragOffY;
++        private long mDownTimeMs;
++
++        private float mSpawnTimer = 0f;
++        private float mGroundScroll = 0f;
++        private int mScore = 0;
++        private int mHiScore = 0;
++        private boolean mInitialized = false;
++
++        TermorolaArcadeView(Context context) {
++            super(context);
++            mDP = context.getResources().getDisplayMetrics().density;
++            mPrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
++            mHiScore = mPrefs.getInt(KEY_HI, 0);
++
++            BitmapFactory.Options opts = new BitmapFactory.Options();
++            opts.inScaled = false;
++            mMascot = BitmapFactory.decodeResource(
++                    context.getResources(), R.drawable.termorola_character, opts);
++            mSrcRect.set(0, 0, mMascot.getWidth(), mMascot.getHeight());
++
++            // Nearest-neighbor scaling to preserve crisp pixel art (branding/README.md)
++            mSpritePaint.setFilterBitmap(false);
++            mSpritePaint.setAntiAlias(false);
++            mSpritePaint.setDither(false);
++
++            mCrown = context.getResources().getDrawable(
++                    R.drawable.termorola_mark_crown, context.getTheme());
++
++            mHudPaint.setTypeface(Typeface.MONOSPACE);
++            mHudPaint.setColor(0xFFEEF0F3);
++            mHudPaint.setTextSize(15f * mDP);
++
++            mBadgePaint.setTypeface(Typeface.MONOSPACE);
++            mBadgePaint.setTextAlign(Paint.Align.CENTER);
++            mBadgePaint.setTextSize(11f * mDP);
++
++            for (int i = 0; i < 36; i++) {
++                Star s = new Star();
++                s.xFrac = mRng.nextFloat();
++                s.yFrac = mRng.nextFloat() * 0.82f;
++                s.speed = 0.015f + mRng.nextFloat() * 0.045f;
++                s.size = (1 + mRng.nextInt(3)) * mDP;
++                s.alpha = 55 + mRng.nextInt(145);
++                mStars.add(s);
++            }
++        }
++
++        private void initGeometry(int w, int h) {
++            // Whole-integer pixel scale so the 32x56 mascot stays razor sharp
++            mPixelScale = Math.max(3, Math.round(Math.min(w, h) / 220f));
++            mCharW = mMascot.getWidth() * mPixelScale;
++            mCharH = mMascot.getHeight() * mPixelScale;
++            mGroundY = h - 72f * mDP;
++            mX = w * 0.5f;
++            mY = mGroundY - mCharH * 0.5f;
++            mVx = 0f;
++            mVy = 0f;
++            mInitialized = true;
++            spawnItem(w);
++        }
++
++        private void spawnItem(int w) {
++            if (mItems.size() >= 6) return;
++            Collectible c = new Collectible();
++            boolean fromRight = mRng.nextBoolean();
++            c.x = fromRight ? w + 40f * mDP : -40f * mDP;
++            c.vx = (fromRight ? -1f : 1f) * (55f + mRng.nextFloat() * 75f) * mDP;
++            c.y = (110f * mDP) + mRng.nextFloat() * Math.max(80f * mDP, mGroundY - 220f * mDP);
++            c.bobPhase = mRng.nextFloat() * 6.28f;
++            c.isCrown = mRng.nextInt(3) == 0;
++            c.label = BADGES[mRng.nextInt(BADGES.length)];
++            c.points = c.isCrown ? 25 : 10;
++            mItems.add(c);
++        }
++
++        private void spawnBurst(float x, float y, int count, int color) {
++            for (int i = 0; i < count; i++) {
++                Particle p = new Particle();
++                double ang = mRng.nextDouble() * Math.PI * 2.0;
++                float spd = (60f + mRng.nextFloat() * 190f) * mDP;
++                p.x = x;
++                p.y = y;
++                p.vx = (float) Math.cos(ang) * spd;
++                p.vy = (float) Math.sin(ang) * spd;
++                p.maxLife = 0.35f + mRng.nextFloat() * 0.35f;
++                p.life = p.maxLife;
++                p.size = (3 + mRng.nextInt(4)) * mDP;
++                p.color = color;
++                mParticles.add(p);
++            }
++        }
++
++        void step(float dt, long totalTimeMs) {
++            int w = getWidth();
++            int h = getHeight();
++            if (w <= 0 || h <= 0) return;
++            if (!mInitialized) initGeometry(w, h);
++
++            // Scroll stars & retro pixel floor grid
++            for (Star s : mStars) {
++                s.xFrac -= s.speed * dt;
++                if (s.xFrac < 0f) {
++                    s.xFrac = 1f;
++                    s.yFrac = mRng.nextFloat() * 0.80f;
+                 }
+-                return true;
+             }
+-        });
++            mGroundScroll = (mGroundScroll + 48f * mDP * dt) % (24f * mDP);
++
++            // Character physics when not held
++            if (!mDragging) {
++                float gravity = 1450f * mDP;
++                mVy += gravity * dt;
++                mX += mVx * dt;
++                mY += mVy * dt;
++
++                // Floor collision
++                float maxCenterY = mGroundY - mCharH * 0.5f;
++                if (mY >= maxCenterY) {
++                    mY = maxCenterY;
++                    if (Math.abs(mVy) > 220f * mDP) {
++                        mVy = -mVy * 0.32f;
++                    } else {
++                        mVy = 0f;
++                    }
++                    mVx *= Math.pow(0.08, dt);
++                    mJumpsLeft = 2;
++                }
++
++                // Ceiling & side walls
++                float halfW = mCharW * 0.5f;
++                if (mX < halfW) {
++                    mX = halfW;
++                    mVx = Math.abs(mVx) * 0.7f;
++                } else if (mX > w - halfW) {
++                    mX = w - halfW;
++                    mVx = -Math.abs(mVx) * 0.7f;
++                }
++                float minCenterY = 56f * mDP + mCharH * 0.5f;
++                if (mY < minCenterY) {
++                    mY = minCenterY;
++                    mVy = Math.abs(mVy) * 0.5f;
++                }
++            }
++
++            // Collectibles
++            mSpawnTimer += dt;
++            if (mSpawnTimer >= 1.35f) {
++                mSpawnTimer = 0f;
++                spawnItem(w);
++            }
++
++            float hitRx = mCharW * 0.55f + 20f * mDP;
++            float hitRy = mCharH * 0.52f + 20f * mDP;
++            Iterator<Collectible> it = mItems.iterator();
++            while (it.hasNext()) {
++                Collectible c = it.next();
++                c.x += c.vx * dt;
++                float cy = c.y + (float) Math.sin(totalTimeMs / 350.0 + c.bobPhase) * 10f * mDP;
++
++                if (Math.abs(c.x - mX) < hitRx && Math.abs(cy - mY) < hitRy) {
++                    mScore += c.points;
++                    if (mScore > mHiScore) {
++                        mHiScore = mScore;
++                        mPrefs.edit().putInt(KEY_HI, mHiScore).apply();
++                    }
++                    spawnBurst(c.x, cy, c.isCrown ? 16 : 10,
++                            c.isCrown ? 0xFF8DE3D9 : 0xFF2FC5B4);
++                    it.remove();
++                    continue;
++                }
++                if (c.x < -80f * mDP || c.x > w + 80f * mDP) {
++                    it.remove();
++                }
++            }
++
++            // Particles
++            Iterator<Particle> pit = mParticles.iterator();
++            while (pit.hasNext()) {
++                Particle p = pit.next();
++                p.life -= dt;
++                if (p.life <= 0f) {
++                    pit.remove();
++                    continue;
++                }
++                p.x += p.vx * dt;
++                p.y += p.vy * dt;
++                p.vy += 320f * mDP * dt;
++            }
++        }
++
++        @Override
++        protected void onDraw(Canvas canvas) {
++            super.onDraw(canvas);
++            int w = getWidth();
++            int h = getHeight();
++            if (!mInitialized) initGeometry(w, h);
++
++            // Pixel starfield
++            mPaint.setStyle(Paint.Style.FILL);
++            for (Star s : mStars) {
++                mPaint.setColor(Color.argb(s.alpha, 0x8D, 0xE3, 0xD9));
++                float sx = s.xFrac * w;
++                float sy = s.yFrac * h;
++                canvas.drawRect(sx, sy, sx + s.size, sy + s.size, mPaint);
++            }
++
++            // Retro terminal ground horizon + scrolling grid
++            mPaint.setColor(0xFF071A18);
++            canvas.drawRect(0, mGroundY, w, h, mPaint);
++            mPaint.setColor(0xFF2FC5B4);
++            mPaint.setStrokeWidth(2f * mDP);
++            canvas.drawLine(0, mGroundY, w, mGroundY, mPaint);
++
++            mPaint.setColor(0x442FC5B4);
++            mPaint.setStrokeWidth(1f * mDP);
++            float step = 24f * mDP;
++            for (float gx = -mGroundScroll; gx < w + step; gx += step) {
++                canvas.drawLine(gx, mGroundY, gx - 18f * mDP, h, mPaint);
++            }
++            canvas.drawLine(0, mGroundY + 24f * mDP, w, mGroundY + 24f * mDP, mPaint);
++            canvas.drawLine(0, mGroundY + 48f * mDP, w, mGroundY + 48f * mDP, mPaint);
++
++            // Collectibles
++            long now = System.currentTimeMillis();
++            for (Collectible c : mItems) {
++                float cy = c.y + (float) Math.sin(now / 350.0 + c.bobPhase) * 10f * mDP;
++                if (c.isCrown) {
++                    int r = Math.round(18f * mDP);
++                    mCrown.setBounds(
++                            Math.round(c.x) - r, Math.round(cy) - r,
++                            Math.round(c.x) + r, Math.round(cy) + r);
++                    mCrown.draw(canvas);
++                } else {
++                    float bw = 26f * mDP;
++                    float bh = 13f * mDP;
++                    mPaint.setStyle(Paint.Style.FILL);
++                    mPaint.setColor(0xFF0A2623);
++                    canvas.drawRoundRect(c.x - bw, cy - bh, c.x + bw, cy + bh,
++                            4f * mDP, 4f * mDP, mPaint);
++                    mPaint.setStyle(Paint.Style.STROKE);
++                    mPaint.setStrokeWidth(1.5f * mDP);
++                    mPaint.setColor(0xFF2FC5B4);
++                    canvas.drawRoundRect(c.x - bw, cy - bh, c.x + bw, cy + bh,
++                            4f * mDP, 4f * mDP, mPaint);
++                    mPaint.setStyle(Paint.Style.FILL);
++                    mBadgePaint.setColor(0xFFEEF0F3);
++                    canvas.drawText(c.label, c.x, cy + 4f * mDP, mBadgePaint);
++                }
++            }
++
++            // Ground shadow under character
++            float heightAboveGround = Math.max(0f, (mGroundY - mCharH * 0.5f) - mY);
++            float shadowScale = Math.max(0.35f, 1f - heightAboveGround / (360f * mDP));
++            mPaint.setStyle(Paint.Style.FILL);
++            mPaint.setColor(Color.argb((int) (110 * shadowScale), 0x2F, 0xC5, 0xB4));
++            float shW = mCharW * 0.42f * shadowScale;
++            float shH = 5f * mDP * shadowScale;
++            canvas.drawOval(mX - shW, mGroundY - shH, mX + shW, mGroundY + shH, mPaint);
++
++            // Pixel-art Termorola mascot (nearest-neighbor, unsmoothed)
++            mDstRect.set(
++                    Math.round(mX - mCharW * 0.5f),
++                    Math.round(mY - mCharH * 0.5f),
++                    Math.round(mX + mCharW * 0.5f),
++                    Math.round(mY + mCharH * 0.5f));
++            canvas.drawBitmap(mMascot, mSrcRect, mDstRect, mSpritePaint);
++
++            // Pixel particles
++            for (Particle p : mParticles) {
++                int a = (int) (255f * (p.life / p.maxLife));
++                mPaint.setColor((p.color & 0x00FFFFFF) | (a << 24));
++                canvas.drawRect(p.x, p.y, p.x + p.size, p.y + p.size, mPaint);
++            }
++
++            // HUD
++            mHudPaint.setTextAlign(Paint.Align.LEFT);
++            mHudPaint.setColor(0xFF2FC5B4);
++            canvas.drawText("termorola 24", 18f * mDP, 54f * mDP, mHudPaint);
++
++            mHudPaint.setTextAlign(Paint.Align.RIGHT);
++            mHudPaint.setColor(0xFFEEF0F3);
++            canvas.drawText(String.format("SCORE %04d  HI %04d", mScore, mHiScore),
++                    w - 18f * mDP, 54f * mDP, mHudPaint);
++
++            mBadgePaint.setColor(0x998DE3D9);
++            canvas.drawText("tap to jump · drag to toss", w / 2f, h - 22f * mDP, mBadgePaint);
++        }
++
++        @Override
++        public boolean onTouchEvent(MotionEvent event) {
++            float tx = event.getX();
++            float ty = event.getY();
++
++            switch (event.getActionMasked()) {
++                case MotionEvent.ACTION_DOWN:
++                    mDownTimeMs = System.currentTimeMillis();
++                    mLastTouchX = tx;
++                    mLastTouchY = ty;
++                    if (Math.abs(tx - mX) < mCharW * 0.7f && Math.abs(ty - mY) < mCharH * 0.7f) {
++                        mDragging = true;
++                        mDragOffX = mX - tx;
++                        mDragOffY = mY - ty;
++                        mVx = 0f;
++                        mVy = 0f;
++                    } else if (mJumpsLeft > 0) {
++                        mVy = -620f * mDP;
++                        mVx = (tx - mX) * 1.8f;
++                        mJumpsLeft--;
++                        spawnBurst(mX, mY + mCharH * 0.45f, 7, 0xFF2FC5B4);
++                    }
++                    return true;
++
++                case MotionEvent.ACTION_MOVE:
++                    if (mDragging) {
++                        mVx = (tx - mLastTouchX) * 28f;
++                        mVy = (ty - mLastTouchY) * 28f;
++                        mX = tx + mDragOffX;
++                        mY = ty + mDragOffY;
++                        mLastTouchX = tx;
++                        mLastTouchY = ty;
++                    }
++                    return true;
++
++                case MotionEvent.ACTION_UP:
++                case MotionEvent.ACTION_CANCEL:
++                    if (mDragging) {
++                        mDragging = false;
++                        // Quick tap directly on the mascot also triggers a hop
++                        if (System.currentTimeMillis() - mDownTimeMs < 180
++                                && Math.hypot(mVx, mVy) < 120f * mDP) {
++                            mVy = -640f * mDP;
++                            spawnBurst(mX, mY + mCharH * 0.45f, 8, 0xFF8DE3D9);
++                        }
++                    }
++                    return true;
++            }
++            return super.onTouchEvent(event);
++        }
+     }
+ }
+diff --git a/src/org/lineageos/lineageparts/logo/PlatLogoActivity.java b/src/org/lineageos/lineageparts/logo/PlatLogoActivity.java
+index 230bbba..568fbb8 100644
+--- a/src/org/lineageos/lineageparts/logo/PlatLogoActivity.java
++++ b/src/org/lineageos/lineageparts/logo/PlatLogoActivity.java
+@@ -1,6 +1,7 @@
+ /*
+  * SPDX-FileCopyrightText: 2010 The Android Open Source Project
+- * SPDX-FileCopyrightText: 2017-2023 The LineageOS Project
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-FileCopyrightText: Termorola
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+@@ -14,8 +15,9 @@ import android.content.Intent;
+ import android.graphics.Canvas;
+ import android.graphics.Color;
+ import android.graphics.ColorFilter;
+-import android.graphics.ColorMatrixColorFilter;
+ import android.graphics.Paint;
++import android.graphics.PixelFormat;
++import android.graphics.Typeface;
+ import android.graphics.drawable.Drawable;
+ import android.os.Bundle;
+ import android.util.Log;
+@@ -28,204 +30,153 @@ import android.widget.FrameLayout;
+ import org.lineageos.lineageparts.R;
+ 
+ public class PlatLogoActivity extends Activity {
++    private static final String TAG = "PlatLogoActivity";
++
+     private FrameLayout mLayout;
+     private TimeAnimator mAnim;
+-    private PBackground mBG;
++    private TermorolaBackground mBG;
+ 
+     private long mTouchHeld = 0;
+-    private int mTapCount;
+-
+-    // Color matrix to force the logo to be white regardless of input color.
+-    private static final float[] WHITE = {
+-        1,     1,     1,    0,    255, // red
+-        1,     1,     1,    0,    255, // green
+-        1,     1,     1,    0,    255, // blue
+-        0,     0,     0,    1,      0  // alpha
+-    };
+-    private static final int BASE_SCALE = 50; // magic number scale multiple. Looks good on all DPI
++    private int mTapCount = 0;
++
+     private static final long LONG_PRESS_TIMEOUT = ViewConfiguration.getLongPressTimeout();
+ 
+-    private class PBackground extends Drawable {
++    // Curated Termorola brand palettes: {bgDark, ringA, ringB, badgeFill, accent}
++    private static final int[][] PALETTES = {
++        // Obsidian Teal (signature Termorola)
++        { 0xFF000000, 0xFF0A2321, 0xFF133E3A, 0xFF061514, 0xFF2FC5B4 },
++        // Light Teal Pulse
++        { 0xFF051312, 0xFF103734, 0xFF1E5D57, 0xFF081E1C, 0xFF8DE3D9 },
++        // Deep Midnight Terminal
++        { 0xFF04080B, 0xFF0E1D26, 0xFF193545, 0xFF071117, 0xFF2FC5B4 },
++        // Crown Slate
++        { 0xFF0B0E11, 0xFF1A2228, 0xFF234240, 0xFF091214, 0xFFEEF0F3 },
++    };
++
++    private class TermorolaBackground extends Drawable {
+         private float mRadius, mX, mY, mDP;
+-        private int[] mPalette;
+-        private int mDarkest;
++        private int mPaletteIdx = 0;
+         private float mOffset;
++        private float mPulse;
+ 
+-        // LineageOS logo drawable
+         private final Drawable mLogo;
+-
+-        public PBackground(Context context) {
+-            randomizePalette();
+-            // LineageOS logo
+-            mLogo = context.getResources().getDrawable(R.drawable.logo_lineage, context.getTheme());
+-            mLogo.setColorFilter(new ColorMatrixColorFilter(WHITE)); // apply color filter
+-            mLogo.setBounds(0, 0, 360, 180); // Aspect ratio 2:1
++        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Paint mTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final Paint mHintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++
++        public TermorolaBackground(Context context) {
++            mLogo = context.getResources().getDrawable(
++                    R.drawable.termorola_mark_crown, context.getTheme());
++            mTextPaint.setTypeface(Typeface.MONOSPACE);
++            mTextPaint.setTextAlign(Paint.Align.CENTER);
++            mHintPaint.setTypeface(Typeface.MONOSPACE);
++            mHintPaint.setTextAlign(Paint.Align.CENTER);
+         }
+ 
+-        /**
+-         * set inner radius of circles
+-         */
+         public void setRadius(float r) {
+-            this.mRadius = Math.max(48 * mDP, r);
++            mRadius = Math.max(56 * mDP, Math.min(r, 170 * mDP));
+         }
+ 
+-        /**
+-         * move the circles
+-         */
+         public void setPosition(float x, float y) {
+-            this.mX = x;
+-            this.mY = y;
++            mX = x;
++            mY = y;
+         }
+ 
+-        /**
+-         * for animating the circles
+-         */
+-        public void setOffset(float o) {
+-            this.mOffset = o;
++        public void setTime(long totalTimeMs) {
++            mOffset = (float) totalTimeMs / 60000f;
++            mPulse = (float) (0.5 + 0.5 * Math.sin(totalTimeMs / 450.0));
+         }
+ 
+-        /**
+-         * rough luminance calculation
+-         * https://www.w3.org/TR/AERT/#color-contrast
+-         */
+-        public float lum(int rgb) {
+-            return ((Color.red(rgb) * 299f) + (Color.green(rgb) * 587f)
+-                  + (Color.blue(rgb) * 114f)) / 1000f;
+-        }
+-
+-        /**
+-         * create a random evenly-spaced color palette
+-         * guaranteed to contrast!
+-         * PS: This is a lie :(
+-         */
+-        public void randomizePalette() {
+-            final int slots = 2 + (int)(Math.random() * 2);
+-            float[] color = new float[] { (float) Math.random() * 360f, 1f, 1f };
+-            mPalette = new int[slots];
+-            mDarkest = 0;
+-            for (int i = 0; i < slots; i++) {
+-                mPalette[i] = Color.HSVToColor(color);
+-                color[0] += 360f / slots;
+-                if (lum(mPalette[i]) < lum(mPalette[mDarkest])) mDarkest = i;
+-            }
+-
+-            final StringBuilder str = new StringBuilder();
+-            for (int c : mPalette) {
+-                str.append(String.format("#%08x ", c));
+-            }
+-            Log.v("PlatLogoActivity", "color palette: " + str);
++        public void nextPalette() {
++            mPaletteIdx = (mPaletteIdx + 1) % PALETTES.length;
+         }
+ 
+         @Override
+         public void draw(Canvas canvas) {
+-            if (mDP == 0) mDP = getResources().getDisplayMetrics().density;
++            if (mDP == 0) {
++                mDP = getResources().getDisplayMetrics().density;
++            }
+             final float width = canvas.getWidth();
+             final float height = canvas.getHeight();
+             if (mRadius == 0) {
+-                setPosition(width / 2, height / 2);
+-                setRadius(width / 7);
++                setPosition(width / 2f, height / 2f);
++                setRadius(Math.min(width, height) * 0.24f);
+             }
+-            final float inner_w = mRadius * 0.667f;
+ 
+-            final Paint paint = new Paint();
+-            paint.setStrokeCap(Paint.Cap.BUTT);
++            final int[] pal = PALETTES[mPaletteIdx];
++            final float innerStep = mRadius * 0.42f;
++
++            canvas.drawColor(pal[0]);
++
++            canvas.save();
+             canvas.translate(mX, mY);
+ 
+-            float w = Math.max(canvas.getWidth(), canvas.getHeight())  * 1.414f;
+-            paint.setStyle(Paint.Style.FILL);
+-
+-            // Draw all the circles
+-            int i=0;
+-            while (w > mRadius * 1.55 + inner_w * 1.55) {
+-                paint.setColor(0xFF000000 | mPalette[i % mPalette.length]);
+-                // for a slower but more complete version:
+-                // paint.setStrokeWidth(w);
+-                // canvas.drawPath(p, paint);
+-                canvas.drawOval(-w / 2, -w / 2, w / 2, w / 2, paint);
+-                w -= inner_w * (1.1f + Math.sin((i / 20f + mOffset) * 3.14159f));
++            // Animated concentric Termorola rings
++            mPaint.setStyle(Paint.Style.FILL);
++            float w = Math.max(width, height) * 1.45f;
++            int i = 0;
++            while (w > mRadius * 2.1f) {
++                mPaint.setColor(pal[i % 3]);
++                canvas.drawCircle(0, 0, w / 2f, mPaint);
++                w -= innerStep * (1.05f + 0.45f * (float) Math.sin((i / 8f + mOffset * 18f) * Math.PI));
+                 i++;
+             }
+ 
+-            // the innermost circle needs to be a constant color to avoid rapid flashing
+-            paint.setColor(0xFF000000 | mPalette[(mDarkest + 1) % mPalette.length]);
+-            canvas.drawOval(-mRadius, -mRadius, mRadius, mRadius, paint);
++            // Outer glowing accent ring around the badge
++            mPaint.setStyle(Paint.Style.FILL);
++            mPaint.setColor(pal[3]);
++            canvas.drawCircle(0, 0, mRadius * 1.12f, mPaint);
+ 
+-            /* Draw the logo outline
+-             * Sort of hacky. The Lineage logo can be built with a bunch of circles.
+-             * This draws circles we need and clips off unnecessary parts.
+-             */
+-            paint.setColor(mPalette[mDarkest]);
+-            // Draw the logo "arms"
+-            canvas.save();
+-            {
+-                paint.setStyle(Paint.Style.STROKE);
+-                paint.setStrokeWidth(inner_w * 0.82f);
+-                // clip only what we want to see
+-                canvas.clipRect(-100 * mRadius / BASE_SCALE, -20 * mRadius / BASE_SCALE,
+-                                100 * mRadius / BASE_SCALE, 30 * mRadius / BASE_SCALE);
+-                canvas.translate(0, 239 * mRadius / BASE_SCALE);
+-                canvas.drawCircle(0, 0, mRadius * 4.8f, paint);
+-            }
+-            canvas.restore();
++            mPaint.setStyle(Paint.Style.STROKE);
++            mPaint.setStrokeWidth(Math.max(2f * mDP, mRadius * 0.035f));
++            int accentAlpha = (int) (130 + 125 * mPulse);
++            mPaint.setColor((pal[4] & 0x00FFFFFF) | (accentAlpha << 24));
++            canvas.drawCircle(0, 0, mRadius * 1.12f, mPaint);
+ 
+-            // center circle outline
+-            paint.setStyle(Paint.Style.FILL);
+-            canvas.drawCircle(0, 0, mRadius * 1.3f, paint);
++            // Draw the Termorola mural-crown mark crisp in the center
++            int logoHalf = Math.round(mRadius * 0.72f);
++            mLogo.setBounds(-logoHalf, -logoHalf, logoHalf, logoHalf);
++            mLogo.draw(canvas);
+ 
+-            // left circle outline
+-            canvas.save();
+-            {
+-                canvas.translate(-112.5f * mRadius / BASE_SCALE, 28 * mRadius / BASE_SCALE);
+-                canvas.drawCircle(0, 0, mRadius * 0.74f, paint);
+-            }
+             canvas.restore();
+ 
+-            // right circle outline
+-            canvas.save();
+-            {
+-                canvas.translate(112.5f * mRadius / BASE_SCALE, 28 * mRadius / BASE_SCALE);
+-                canvas.drawCircle(0, 0, mRadius * 0.74f, paint);
+-            }
+-            canvas.restore();
++            // Wordmark + system tagline at the bottom
++            mTextPaint.setColor(0xFFEEF0F3);
++            mTextPaint.setTextSize(20f * mDP);
++            canvas.drawText("termorola", width / 2f, height - 92f * mDP, mTextPaint);
+ 
+-            // Draw LineageOS Logo drawable
+-            canvas.save();
+-            {
+-                canvas.translate((-360 / 2f) * mRadius / BASE_SCALE,
+-                                (-180 / 2f) * mRadius / BASE_SCALE);
+-                canvas.scale(mRadius / BASE_SCALE, mRadius / BASE_SCALE);
+-                mLogo.draw(canvas);
++            mHintPaint.setColor(0xFF8DE3D9);
++            mHintPaint.setTextSize(12f * mDP);
++            canvas.drawText("android 17 · linux 3.4 · amami", width / 2f,
++                    height - 68f * mDP, mHintPaint);
++
++            if (mTapCount >= 3) {
++                mHintPaint.setColor(Color.argb((int) (140 + 115 * mPulse), 0x2F, 0xC5, 0xB4));
++                canvas.drawText(mTapCount >= 5 ? "[ hold to launch ]" : "[ keep tapping... ]",
++                        width / 2f, height - 42f * mDP, mHintPaint);
+             }
+-            canvas.restore();
+ 
+             checkLongPressTimeout();
+         }
+ 
+         @Override
+-        public void setAlpha(int alpha) {
+-
+-        }
++        public void setAlpha(int alpha) {}
+ 
+         @Override
+-        public void setColorFilter(ColorFilter colorFilter) {
+-
+-        }
++        public void setColorFilter(ColorFilter colorFilter) {}
+ 
+         @Override
+         public int getOpacity() {
+-            return 0;
++            return PixelFormat.OPAQUE;
+         }
+     }
+ 
+-    // Long press event checker for onTouch
+     private void checkLongPressTimeout() {
+         if (mTouchHeld > 0 && mTapCount >= 5) {
+             if (System.currentTimeMillis() - mTouchHeld >= LONG_PRESS_TIMEOUT) {
+-                // reset
+                 mTouchHeld = 0;
+                 mTapCount = 0;
+ 
+-                // Launch the Easter Egg
+                 mLayout.post(() -> {
+                     try {
+                         startActivity(new Intent("org.lineageos.lineageparts.EASTER_EGG")
+@@ -234,7 +185,7 @@ public class PlatLogoActivity extends Activity {
+                                         | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                                 .addCategory("com.android.internal.category.PLATLOGO"));
+                     } catch (ActivityNotFoundException ex) {
+-                        Log.e("PlatLogoActivity", "No more eggs.");
++                        Log.e(TAG, "No more eggs.", ex);
+                     }
+                 });
+             }
+@@ -248,7 +199,7 @@ public class PlatLogoActivity extends Activity {
+         mLayout = new FrameLayout(this);
+         setContentView(mLayout);
+ 
+-        mBG = new PBackground(getApplicationContext());
++        mBG = new TermorolaBackground(getApplicationContext());
+         mLayout.setBackground(mBG);
+ 
+         mLayout.setOnTouchListener(new View.OnTouchListener() {
+@@ -257,19 +208,17 @@ public class PlatLogoActivity extends Activity {
+ 
+             @Override
+             public boolean onTouch(View v, MotionEvent event) {
+-                // make sure the user doesn't launch stage 2 while zooming
+                 if (event.getPointerCount() > 1 && mTouchHeld > 0) {
+                     mTouchHeld = 0;
+                 }
+ 
+                 switch (event.getActionMasked()) {
+                     case MotionEvent.ACTION_DOWN:
+-                        mBG.randomizePalette();
+-                        if (mTapCount < 5) mTapCount++; // avoid overflow
+-                        mTouchHeld = System.currentTimeMillis(); // get time for long press
++                        mBG.nextPalette();
++                        if (mTapCount < 5) mTapCount++;
++                        mTouchHeld = System.currentTimeMillis();
+                         break;
+                     case MotionEvent.ACTION_MOVE:
+-                        // Two finger zoom gesture
+                         if (event.getPointerCount() > 1) {
+                             event.getPointerCoords(0, pc0);
+                             event.getPointerCoords(1, pc1);
+@@ -277,10 +226,8 @@ public class PlatLogoActivity extends Activity {
+                         }
+                         break;
+                     case MotionEvent.ACTION_UP:
+-                        // reset
+-                        if (mTouchHeld > 0) {
+-                            mTouchHeld = 0;
+-                        }
++                    case MotionEvent.ACTION_CANCEL:
++                        mTouchHeld = 0;
+                         break;
+                 }
+                 return true;
+@@ -292,14 +239,11 @@ public class PlatLogoActivity extends Activity {
+     public void onStart() {
+         super.onStart();
+ 
+-        mBG.randomizePalette();
+-
+         mAnim = new TimeAnimator();
+         mAnim.setTimeListener((animation, totalTime, deltaTime) -> {
+-            mBG.setOffset((float) totalTime / 60000f);
++            mBG.setTime(totalTime);
+             mBG.invalidateSelf();
+         });
+-
+         mAnim.start();
+     }
+ 

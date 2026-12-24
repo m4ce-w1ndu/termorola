@@ -1,12 +1,12 @@
 {
   "response": [
     {
-      "datetime": 1797989961,
-      "filename": "termorola-22.2-20261223-amami.zip",
-      "id": "b6bc11a9660a5be4df7ef5aeb8379be0a3d002ac65c1f0d45674efc4b0b743ba",
+      "datetime": 1798146879,
+      "filename": "termorola-22.2-20261224c-amami.zip",
+      "id": "b320ebb161b522635b326118e5ec5fc68d45ef5d4010ba79bd2ed0df73f28bb2",
       "romtype": "UNOFFICIAL",
-      "size": 828733255,
-      "url": "https://github.com/m4ce-w1ndu/termorola/releases/download/22.2-20261223/termorola-22.2-20261223-amami.zip",
+      "size": 949096995,
+      "url": "https://github.com/m4ce-w1ndu/termorola/releases/download/22.2-20261224c/termorola-22.2-20261224c-amami.zip",
       "version": "22.2"
     }
   ]

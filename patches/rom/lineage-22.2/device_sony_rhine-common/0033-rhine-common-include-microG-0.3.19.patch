@@ -1,0 +1,196 @@
+From 495309865eeb8cea9a6f0f74332adb7fa205ee9f Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 22:14:33 +0100
+Subject: [PATCH] rhine-common: include microG 0.3.19
+
+GmsCore and Companion as released by microG, unmodified: microg/fetch.sh gets them and checks
+their SHA-256. LineageOS already accepts microG's signature for these two packages only.
+Location and notification permissions are granted by default, everything else is asked for.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016Ffw8emH1FcCrQVxnRAxsJ
+---
+ microg/.gitignore                     |  2 ++
+ microg/Android.mk                     | 39 +++++++++++++++++++++++++++
+ microg/default-permissions-microg.xml | 11 ++++++++
+ microg/fetch.sh                       | 21 +++++++++++++++
+ microg/microg.mk                      | 11 ++++++++
+ microg/privapp-permissions-microg.xml | 24 +++++++++++++++++
+ microg/sysconfig-microg.xml           |  6 +++++
+ rhine.mk                              |  3 +++
+ 8 files changed, 117 insertions(+)
+ create mode 100644 microg/.gitignore
+ create mode 100644 microg/Android.mk
+ create mode 100644 microg/default-permissions-microg.xml
+ create mode 100755 microg/fetch.sh
+ create mode 100644 microg/microg.mk
+ create mode 100644 microg/privapp-permissions-microg.xml
+ create mode 100644 microg/sysconfig-microg.xml
+
+diff --git a/microg/.gitignore b/microg/.gitignore
+new file mode 100644
+index 0000000..a9a364d
+--- /dev/null
++++ b/microg/.gitignore
+@@ -0,0 +1,2 @@
++*.apk
++/lib/
+diff --git a/microg/Android.mk b/microg/Android.mk
+new file mode 100644
+index 0000000..5e0d1fa
+--- /dev/null
++++ b/microg/Android.mk
+@@ -0,0 +1,39 @@
++# microG, unmodified (see fetch.sh)
++LOCAL_PATH := $(call my-dir)
++
++ifneq ($(wildcard $(LOCAL_PATH)/GmsCore.apk),)
++
++include $(CLEAR_VARS)
++LOCAL_MODULE := GmsCore
++LOCAL_MODULE_CLASS := APPS
++LOCAL_MODULE_TAGS := optional
++LOCAL_MODULE_SUFFIX := $(COMMON_ANDROID_PACKAGE_SUFFIX)
++LOCAL_LICENSE_KINDS := SPDX-license-identifier-Apache-2.0
++LOCAL_LICENSE_CONDITIONS := notice
++LOCAL_SRC_FILES := GmsCore.apk
++LOCAL_REPLACE_PREBUILT_APK_INSTALLED := $(LOCAL_PATH)/GmsCore.apk
++LOCAL_PREBUILT_JNI_LIBS := $(patsubst $(LOCAL_PATH)/%,%,$(wildcard $(LOCAL_PATH)/lib/armeabi-v7a/*.so))
++LOCAL_CERTIFICATE := PRESIGNED
++LOCAL_PRIVILEGED_MODULE := true
++LOCAL_PRODUCT_MODULE := true
++LOCAL_USES_LIBRARIES := com.android.location.provider
++LOCAL_OPTIONAL_USES_LIBRARIES := org.apache.http.legacy androidx.window.extensions androidx.window.sidecar
++LOCAL_REQUIRED_MODULES := MicrogCompanion
++include $(BUILD_PREBUILT)
++
++include $(CLEAR_VARS)
++LOCAL_MODULE := MicrogCompanion
++LOCAL_MODULE_CLASS := APPS
++LOCAL_MODULE_TAGS := optional
++LOCAL_MODULE_SUFFIX := $(COMMON_ANDROID_PACKAGE_SUFFIX)
++LOCAL_LICENSE_KINDS := SPDX-license-identifier-Apache-2.0
++LOCAL_LICENSE_CONDITIONS := notice
++LOCAL_SRC_FILES := MicrogCompanion.apk
++LOCAL_REPLACE_PREBUILT_APK_INSTALLED := $(LOCAL_PATH)/MicrogCompanion.apk
++LOCAL_CERTIFICATE := PRESIGNED
++LOCAL_PRIVILEGED_MODULE := true
++LOCAL_PRODUCT_MODULE := true
++LOCAL_OPTIONAL_USES_LIBRARIES := androidx.window.extensions androidx.window.sidecar
++include $(BUILD_PREBUILT)
++
++endif
+diff --git a/microg/default-permissions-microg.xml b/microg/default-permissions-microg.xml
+new file mode 100644
+index 0000000..a6b4c81
+--- /dev/null
++++ b/microg/default-permissions-microg.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Only what network location and push need. Everything else is asked for by the app, and the
++     user can take these back too. -->
++<exceptions>
++    <exception package="com.google.android.gms">
++        <permission name="android.permission.ACCESS_COARSE_LOCATION" fixed="false" />
++        <permission name="android.permission.ACCESS_FINE_LOCATION" fixed="false" />
++        <permission name="android.permission.ACCESS_BACKGROUND_LOCATION" fixed="false" />
++        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
++    </exception>
++</exceptions>
+diff --git a/microg/fetch.sh b/microg/fetch.sh
+new file mode 100755
+index 0000000..142e5d4
+--- /dev/null
++++ b/microg/fetch.sh
+@@ -0,0 +1,21 @@
++#!/usr/bin/env bash
++# Get microG's official apps (too big for git) and check them. Run once before building, and again
++# after changing the version. The files keep microG's signature: LineageOS lets only these two
++# packages, signed with that certificate, show Google's signature to other apps. When changing the
++# version, check it first (apksigner verify --print-certs): the signer's SHA-256 has to be
++# 9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165
++set -euo pipefail
++cd "$(dirname "$0")"
++URL=https://github.com/microg/GmsCore/releases/download/v0.3.19.252432
++get() { # file in the release, local name, SHA-256
++  if ! echo "$3  $2" | sha256sum -c --status 2>/dev/null; then
++    curl -fL --retry 3 -o "$2.tmp" "$URL/$1"
++    echo "$3  $2.tmp" | sha256sum -c --quiet
++    mv "$2.tmp" "$2"
++  fi
++  echo "$2: SHA-256 ok"
++}
++get com.google.android.gms-252432038.apk GmsCore.apk 9538d04e2a9dec0d4bc6bf1fdc6f10fa1d538633b5c2bef828f4225ab3fe2390
++get com.android.vending-85222538.apk MicrogCompanion.apk 8d4cd000ea32321e6a26f5aa81781d38f9a245420a46061122564b7d284fc82e
++# Android does not extract native libraries of system apps: they go next to the APK.
++rm -rf lib; unzip -qo GmsCore.apk 'lib/armeabi-v7a/*.so' -d .
+diff --git a/microg/microg.mk b/microg/microg.mk
+new file mode 100644
+index 0000000..631a415
+--- /dev/null
++++ b/microg/microg.mk
+@@ -0,0 +1,11 @@
++# microG (GmsCore and Companion). device/sony/rhine-common/microg/fetch.sh gets the APKs.
++ifeq ($(wildcard device/sony/rhine-common/microg/GmsCore.apk),)
++$(error microG is missing: run device/sony/rhine-common/microg/fetch.sh)
++endif
++
++PRODUCT_PACKAGES += GmsCore MicrogCompanion
++
++PRODUCT_COPY_FILES += \
++    device/sony/rhine-common/microg/privapp-permissions-microg.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/privapp-permissions-microg.xml \
++    device/sony/rhine-common/microg/default-permissions-microg.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-microg.xml \
++    device/sony/rhine-common/microg/sysconfig-microg.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/sysconfig/sysconfig-microg.xml
+diff --git a/microg/privapp-permissions-microg.xml b/microg/privapp-permissions-microg.xml
+new file mode 100644
+index 0000000..2e72a77
+--- /dev/null
++++ b/microg/privapp-permissions-microg.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<permissions>
++    <privapp-permissions package="com.google.android.gms">
++        <permission name="android.permission.CHANGE_DEVICE_IDLE_TEMP_WHITELIST" />
++        <permission name="android.permission.DUMP" />
++        <permission name="android.permission.INSTALL_LOCATION_PROVIDER" />
++        <permission name="android.permission.INTERACT_ACROSS_USERS" />
++        <permission name="android.permission.LOCATION_HARDWARE" />
++        <permission name="android.permission.MANAGE_USB" />
++        <permission name="android.permission.MODIFY_PHONE_STATE" />
++        <permission name="android.permission.NETWORK_SCAN" />
++        <permission name="android.permission.PROVIDE_DEFAULT_ENABLED_CREDENTIAL_SERVICE" />
++        <permission name="android.permission.PROVIDE_REMOTE_CREDENTIALS" />
++        <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
++        <permission name="android.permission.UPDATE_APP_OPS_STATS" />
++        <permission name="android.permission.UPDATE_DEVICE_STATS" />
++        <permission name="android.permission.WATCH_APPOPS" />
++    </privapp-permissions>
++    <privapp-permissions package="com.android.vending">
++        <permission name="android.permission.DELETE_PACKAGES" />
++        <permission name="android.permission.INSTALL_PACKAGES" />
++        <permission name="android.permission.INTERACT_ACROSS_USERS" />
++    </privapp-permissions>
++</permissions>
+diff --git a/microg/sysconfig-microg.xml b/microg/sysconfig-microg.xml
+new file mode 100644
+index 0000000..74d890f
+--- /dev/null
++++ b/microg/sysconfig-microg.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Push messages have to arrive while the phone sleeps -->
++<config>
++    <allow-in-power-save package="com.google.android.gms" />
++    <allow-in-data-usage-save package="com.google.android.gms" />
++</config>
+diff --git a/rhine.mk b/rhine.mk
+index f85a41f..9d3d6cb 100644
+--- a/rhine.mk
++++ b/rhine.mk
+@@ -183,3 +183,6 @@ PRODUCT_COPY_FILES += \
+ 
+ # Include non-opensource parts
+ $(call inherit-product, vendor/sony/rhine-common/rhine-common-vendor.mk)
++
++# microG
++$(call inherit-product, device/sony/rhine-common/microg/microg.mk)

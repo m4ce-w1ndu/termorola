@@ -1,0 +1,52 @@
+From 58f0160aef790279b668af1dd428dcbd65cc4ac9 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 13:53:16 +0100
+Subject: [PATCH] UiccPort: read the ICCID from the card if the radio sends it
+ empty
+
+HIDL has no null strings, so a radio that does not report the ICCID in the card
+status sends it empty. UiccPort only fell back to the ICCID read from the card
+if it was null, and without an ICCID the subscription is never activated.
+
+Keep the empty string everywhere else: a null ICCID in UiccSlot crashes
+com.android.phone (getPrintableIccIds collects it into a map).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016Ffw8emH1FcCrQVxnRAxsJ
+Change-Id: I1786403955ec2840b4b8d0998557949ce8808777
+---
+ .../android/internal/telephony/uicc/UiccPort.java   | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/src/java/com/android/internal/telephony/uicc/UiccPort.java b/src/java/com/android/internal/telephony/uicc/UiccPort.java
+index 8118a12..3532368 100644
+--- a/src/java/com/android/internal/telephony/uicc/UiccPort.java
++++ b/src/java/com/android/internal/telephony/uicc/UiccPort.java
+@@ -22,6 +22,7 @@ import android.os.IBinder;
+ import android.os.Message;
+ import android.os.RemoteException;
+ import android.telephony.SubscriptionInfo;
++import android.text.TextUtils;
+ import android.util.IndentingPrintWriter;
+ 
+ import com.android.internal.annotations.GuardedBy;
+@@ -358,13 +359,13 @@ public class UiccPort {
+      * Return the IccId corresponding to the port.
+      */
+     public String getIccId() {
+-        if (mIccid != null) {
+-            return mIccid;
+-        } else if (mUiccProfile != null) {
+-            return mUiccProfile.getIccId();
+-        } else {
+-            return null;
++        // HIDL has no null strings: a radio that does not report the ICCID in the card status sends
++        // it empty. Use the one read from the card then, once it is known.
++        if (TextUtils.isEmpty(mIccid) && mUiccProfile != null) {
++            String iccId = mUiccProfile.getIccId();
++            if (iccId != null) return iccId;
+         }
++        return mIccid;
+     }
+ 
+     private void log(String msg) {

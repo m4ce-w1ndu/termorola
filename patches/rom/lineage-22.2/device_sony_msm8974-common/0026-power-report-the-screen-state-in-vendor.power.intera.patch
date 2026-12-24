@@ -1,0 +1,80 @@
+From 073dc220c673bd8ca49270a50ae0fd1194c9aa70 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:02:23 +0100
+Subject: [PATCH] power: report the screen state in vendor.power.interactive
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ power/Android.bp              | 5 ++++-
+ power/power-8974.c            | 7 +++++++
+ sepolicy/hal_power_default.te | 2 ++
+ sepolicy/property.te          | 1 +
+ sepolicy/property_contexts    | 1 +
+ 5 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/power/Android.bp b/power/Android.bp
+index cfeeef6..69e0b95 100644
+--- a/power/Android.bp
++++ b/power/Android.bp
+@@ -8,7 +8,10 @@ cc_library_static {
+         "libhardware_headers",
+         "qti_powerhal_headers",
+     ],
+-    shared_libs: ["liblog"],
++    shared_libs: [
++        "libcutils",
++        "liblog",
++    ],
+     cflags: [
+         "-Wall",
+         "-Werror",
+diff --git a/power/power-8974.c b/power/power-8974.c
+index 5a6a2e0..f576ee2 100644
+--- a/power/power-8974.c
++++ b/power/power-8974.c
+@@ -18,6 +18,7 @@
+ #include <stdio.h>
+ #include <time.h>
+ 
++#include <cutils/properties.h>
+ #include <hardware/power.h>
+ #include <log/log.h>
+ 
+@@ -107,3 +108,9 @@ int power_hint_override(power_hint_t hint, void* data) {
+             return HINT_NONE;
+     }
+ }
++
++/* init.qcom.power.rc keeps all cores online while this is 1, and runs mpdecision while it is 0. */
++int set_interactive_override(int on) {
++    property_set("vendor.power.interactive", on ? "1" : "0");
++    return HINT_NONE;
++}
+diff --git a/sepolicy/hal_power_default.te b/sepolicy/hal_power_default.te
+index 64975ba..c28b132 100644
+--- a/sepolicy/hal_power_default.te
++++ b/sepolicy/hal_power_default.te
+@@ -5,3 +5,5 @@ allow hal_power_default mpctl_data_file:sock_file w_file_perms;
+ allow hal_power_default sysfs:file write;
+ # Touch and launch boosts: /sys/devices/system/cpu/cpufreq/interactive/boost*
+ allow hal_power_default sysfs_devices_system_cpu:file rw_file_perms;
++# Tells init.qcom.power.rc whether the screen is on
++set_prop(hal_power_default, power_screen_prop)
+diff --git a/sepolicy/property.te b/sepolicy/property.te
+index 9ec484a..d543bcc 100644
+--- a/sepolicy/property.te
++++ b/sepolicy/property.te
+@@ -3,3 +3,4 @@ type timekeep_prop, property_type;
+ type tee_prop, property_type;
+ type ta_prop, property_type;
+ type anc_prop, property_type;
++type power_screen_prop, property_type;
+diff --git a/sepolicy/property_contexts b/sepolicy/property_contexts
+index 9c03902..6c3a1ac 100644
+--- a/sepolicy/property_contexts
++++ b/sepolicy/property_contexts
+@@ -12,3 +12,4 @@ init.taimport			u:object_r:ta_prop:s0
+ camera.0.       		u:object_r:camera_prop:s0
+ camera.1.               u:object_r:camera_prop:s0
+ persist.audio.anc.enabled	u:object_r:anc_prop:s0
++vendor.power.interactive	u:object_r:power_screen_prop:s0

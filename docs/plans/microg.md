@@ -1,7 +1,9 @@
 # Plan: microG in Termorola
 
-Status: planned, not started. Estimated effort: one to two days, mostly testing. To be done on the
-desktop build machine, after the first public release.
+Status: included since 22.2-20261224c (`device/sony/rhine-common/microg`), one build for everyone.
+Phase 1 was not needed: LineageOS 22.2 already accepts microG's signature for these two packages, on
+userdebug builds. Still open: push while the phone sleeps, network location and maps (phase 4), and
+the release check in `scripts/monthly.sh` (phase 5).
 
 ## Goal
 

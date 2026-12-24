@@ -30,22 +30,27 @@ The Z1 Compact officially stopped at Android 5.1. Termorola brings it to [B]Andr
 [*]Sensors: accelerometer, proximity, light
 [*]Bluetooth, GPS, FM radio
 [*]Vibration
+[*]microG for apps that need Google Play Services
 [*]Security: SELinux [B]enforcing[/B], adb off by default, builds signed with release keys
 [*]Monthly updates with Android's security patches, installed from Settings > System > Updater
 [/LIST]
 
 [SIZE=4][B]Not tested yet / not working[/B][/SIZE]
 [LIST]
-[*]Modem: the radio stack starts and talks to the modem, but [B]calls, SMS and mobile data are not tested yet[/B]
-[*]Google apps: not included (microG is planned)
+[*]Modem: the radio starts and finds the network, but [B]calls, SMS and mobile data are not tested with a SIM yet[/B]
+[*]Google's own apps: not included, microG takes their place. Play Integrity does not pass, so some banking apps may refuse to run
 [*]Google Camera: not supported (Sony's camera driver stack does not expose what it needs)
 [/LIST]
 Reports on any of these, working or not, are very welcome.
 
-[SIZE=4][B]What's new in the current build (22.2-20261223)[/B][/SIZE]
+[SIZE=4][B]What's new in the current build (22.2-20261224c)[/B][/SIZE]
 [LIST]
-[*][B]4K video recording:[/B] the rear camera records 3840x2160 at 30 fps. Open Aperture, switch to video and choose 2160p. The camera adapter now uses the recording stream of Sony's HAL; before, everything came from the preview, which stops at 1080p.
-[*][B]Smoother recording:[/B] the kernel starts writing video to storage earlier, so long 4K clips don't stall every few seconds.
+[*][B]Mobile network:[/B] Android 15 no longer accepts the old interface of this phone's modem driver, so the modem was not usable for calls, SMS, data or emergency calls. The driver now offers a newer one: the radio starts and finds the network. [B]Calls, SMS and mobile data have not been tested with a SIM yet: please report how they work for you.[/B]
+[*][B]microG included:[/B] microG 0.3.19 (services and Companion), unmodified and with microG's own signature. Google device registration, push messages and accounts are off until you turn them on in the microG settings.
+[*][B]Smoother interface:[/B] all four cores stay on while the screen is on, the touch boost is longer, and background apps give way to what you are doing.
+[*][B]No more mouse pointer[/B] on the screen during boot.
+[*][B]adb install[/B] works again without --no-streaming.
+[*]Termorola's own easter egg: tap the LineageOS version in Settings > About phone > Android version.
 [/LIST]
 Please report:
 [LIST]
@@ -123,6 +128,7 @@ The archive and logcat contain your phone's logs, which can name your installed 
 [*]lin18-microG: the LineageOS 18.1 port for amami and its kernel
 [*]sony-togari-dev: the LineageOS 21 rhine/msm8974 device trees
 [*]LineageOS-UL (msm8974 CAF HALs), AICP, and everyone who kept the Sony rhine platform alive
+[*]microG: the free replacement for Google Play Services
 [*]acroreiser: the Lenovo A6010 kernel, donor of the 32-bit eBPF backport
 [/LIST]
 
