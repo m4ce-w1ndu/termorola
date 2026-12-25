@@ -1,0 +1,29 @@
+From 6f4a182755f9b8db671eb8cd4ed479da4d22ea85 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 03:21:30 +0100
+Subject: [PATCH] arm: configs: amami: disable CONFIG_RT_GROUP_SCHED
+
+With CONFIG_RT_GROUP_SCHED enabled, every child cgroup under /dev/cpuctl/*
+starts with cpu.rt_runtime_us=0, causing sched_setscheduler(SCHED_FIFO) to
+fail with EPERM. Android 17's com.android.bluetooth aborts fatally on
+EPERM in main_thread_start_up() and SurfaceFlinger logs RT warnings.
+
+Tested on amami (D5503) with LineageOS 24.0 (Android 17): Bluetooth turns
+on cleanly with 0 crashes and stays running.
+---
+ arch/arm/configs/lineageos_rhine_amami_row_defconfig | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm/configs/lineageos_rhine_amami_row_defconfig b/arch/arm/configs/lineageos_rhine_amami_row_defconfig
+index c82f162f48a..10825128673 100644
+--- a/arch/arm/configs/lineageos_rhine_amami_row_defconfig
++++ b/arch/arm/configs/lineageos_rhine_amami_row_defconfig
+@@ -21,7 +21,7 @@ CONFIG_CGROUP2_LITE=y
+ CONFIG_BPF_SYSCALL=y
+ CONFIG_CGROUP_BPF=y
+ CONFIG_UNAME_RELEASE_OVERRIDE="4.14.0-3.4.113-termorola"
+-CONFIG_RT_GROUP_SCHED=y
++# CONFIG_RT_GROUP_SCHED is not set
+ CONFIG_NAMESPACES=y
+ # CONFIG_UTS_NS is not set
+ # CONFIG_IPC_NS is not set

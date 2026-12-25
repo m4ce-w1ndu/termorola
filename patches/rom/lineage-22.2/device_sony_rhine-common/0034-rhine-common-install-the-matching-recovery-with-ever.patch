@@ -1,0 +1,30 @@
+From bf86cf1335bcda8060f6ad631a0b6804de4bb496 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 23:39:12 +0100
+Subject: [PATCH] rhine-common: install the matching recovery with every OTA
+
+The package already carries recovery.img but never wrote it, so a phone
+that changed ROM version kept the old recovery. 24.0's recovery can't load
+its sepolicy on 22.2's kernel and drops to fastboot.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016Ffw8emH1FcCrQVxnRAxsJ
+---
+ releasetools.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/releasetools.py b/releasetools.py
+index 7f2ba48..32e2170 100644
+--- a/releasetools.py
++++ b/releasetools.py
+@@ -17,6 +17,10 @@
+ #
+ 
+ def FullOTA_InstallEnd(info):
++  # The recovery ramdisk runs on the installed ROM's kernel, so the two must match:
++  # a recovery left over from another release may not start, and then no OTA installs.
++  info.script.AppendExtra('ui_print("Updating recovery...");')
++  info.script.AppendExtra('package_extract_file("recovery.img", "/dev/block/platform/msm_sdcc.1/by-name/FOTAKernel") || abort("Failed to update recovery.");')
+   info.script.AppendExtra('mount("ext4", "EMMC", "/dev/block/platform/msm_sdcc.1/by-name/system", "/mnt/system");');
+   info.script.AppendExtra('run_program("/tmp/install/bin/c6x02.sh");')
+   info.script.AppendExtra('run_program("/tmp/install/bin/c6806.sh");')

@@ -1,0 +1,64 @@
+From 5a4f2c112ec183f91f416a5da542996a8a3af801 Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 01:23:24 +0100
+Subject: [PATCH] selinux: recognize AVTAB_XPERMS_NLMSG in avtab without
+ triggering Android M compat
+
+Android 17 policies (v30) emit allowxperm ... nlmsg rules with xperms.specified == AVTAB_XPERMS_NLMSG (0x03). The legacy Android M compat check in avtab_read_item() treated any value other than IOCTLFUNCTION (0x01) or IOCTLDRIVER (0x02) as an Android M policy, skipped reading xperms.driver, and desynchronized the policy stream (SELinux: avtab: invalid type or class).
+
+Accept AVTAB_XPERMS_NLMSG in avtab_read_item() and ignore non-ioctl extended permissions in services_compute_xperms_drivers() and services_compute_xperms_decision() so netlink ioctl checks are unaffected and cannot hit BUG().
+
+Tested by booting LineageOS 24.0 (Android 17) on amami: SELinux policy loads cleanly and init advances into second stage.
+---
+ security/selinux/ss/avtab.c    | 1 +
+ security/selinux/ss/avtab.h    | 1 +
+ security/selinux/ss/services.c | 5 +++++
+ 3 files changed, 7 insertions(+)
+
+diff --git a/security/selinux/ss/avtab.c b/security/selinux/ss/avtab.c
+index 640c16b9d3f..9cfaf67ea5f 100644
+--- a/security/selinux/ss/avtab.c
++++ b/security/selinux/ss/avtab.c
+@@ -516,6 +516,7 @@ int avtab_read_item(struct avtab *a, void *fp, struct policydb *pol,
+ 		if (avtab_android_m_compat ||
+ 			    ((xperms.specified != AVTAB_XPERMS_IOCTLFUNCTION) &&
+ 			    (xperms.specified != AVTAB_XPERMS_IOCTLDRIVER) &&
++			    (xperms.specified != AVTAB_XPERMS_NLMSG) &&
+ 			    (vers == POLICYDB_VERSION_XPERMS_IOCTL))) {
+ 			xperms.driver = xperms.specified;
+ 			if (android_m_compat_optype)
+diff --git a/security/selinux/ss/avtab.h b/security/selinux/ss/avtab.h
+index 8133523ca67..dc9b024fd4f 100644
+--- a/security/selinux/ss/avtab.h
++++ b/security/selinux/ss/avtab.h
+@@ -57,6 +57,7 @@ struct avtab_extended_perms {
+ /* These are not flags. All 256 values may be used */
+ #define AVTAB_XPERMS_IOCTLFUNCTION	0x01
+ #define AVTAB_XPERMS_IOCTLDRIVER	0x02
++#define AVTAB_XPERMS_NLMSG		0x03
+ 	/* extension of the avtab_key specified */
+ 	u8 specified; /* ioctl, netfilter, ... */
+ 	/*
+diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
+index ebce27dd7d9..57254164bc2 100644
+--- a/security/selinux/ss/services.c
++++ b/security/selinux/ss/services.c
+@@ -633,6 +633,9 @@ void services_compute_xperms_drivers(
+ 		/* if allowing permissions within a driver */
+ 		security_xperm_set(xperms->drivers.p,
+ 					node->datum.u.xperms->driver);
++	} else {
++		/* ignore non-ioctl extended permissions (e.g. AVTAB_XPERMS_NLMSG) */
++		return;
+ 	}
+ 
+ 	/* If no ioctl commands are allowed, ignore auditallow and auditdeny */
+@@ -947,6 +950,8 @@ void services_compute_xperms_decision(struct extended_perms_decision *xpermd,
+ 		if (!security_xperm_test(node->datum.u.xperms->perms.p,
+ 					xpermd->driver))
+ 			return;
++	} else if (node->datum.u.xperms->specified == AVTAB_XPERMS_NLMSG) {
++		return;
+ 	} else {
+ 		BUG();
+ 	}

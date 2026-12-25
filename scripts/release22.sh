@@ -25,6 +25,10 @@ TF=$(ls -t "$S"/out/target/product/amami/obj/PACKAGING/target_files_intermediate
 if unzip -p "$TF" SYSTEM/build.prop | grep -q '^ro.adb.secure=0'; then
   echo "refusing: $TF is a dev build (insecure adb); rebuild with TERMOROLA_RELEASE=1"; exit 1
 fi
+D=$(unzip -p "$TF" SYSTEM/build.prop | sed -n 's/^ro.build.date.utc=//p')
+if [ "$D" != "$(cat "$S/out/build_date.txt")" ]; then
+  echo "refusing: build.prop has an old date ($D), the Updater would not offer this build"; exit 1
+fi
 mkdir -p "$OUT"
 export PATH=$S/out/host/linux-x86/bin:$PATH
 # Re-signing rebuilds system.img (several GB); /tmp is often a small tmpfs, so work on disk.
