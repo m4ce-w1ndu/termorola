@@ -1,0 +1,60 @@
+From 4fbbbc316984a299bf70156ad06b7b972675611c Mon Sep 17 00:00:00 2001
+From: m4ce-w1ndu <16584672+m4ce-w1ndu@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:05:40 +0100
+Subject: [PATCH] keycheck: detect a volume key that is already held down
+
+Only new key events were read, so holding the key before the LED lights up
+was ignored and the phone booted Android instead of recovery.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016Ffw8emH1FcCrQVxnRAxsJ
+---
+ keycheck/keycheck.c | 28 ++++++++++++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/keycheck/keycheck.c b/keycheck/keycheck.c
+index be34463..3e556f1 100644
+--- a/keycheck/keycheck.c
++++ b/keycheck/keycheck.c
+@@ -186,6 +186,29 @@ static int scan_dir(const char *dirname)
+     return 0;
+ }
+ 
++// A key that was already down before the devices were opened sends no event: ask for its state
++static int held_key(unsigned char keys)
++{
++    int i;
++    unsigned char state[KEY_MAX / 8 + 1];
++
++    for (i = 1; i < nfds; i++) {
++        memset(state, 0, sizeof(state));
++        if (ioctl(ufds[i].fd, EVIOCGKEY(sizeof(state)), state) < 0) {
++            continue;
++        }
++        if ((keys & KEYCHECK_CHECK_VOLUMEDOWN) &&
++                (state[KEY_VOLUMEDOWN / 8] & (1 << (KEY_VOLUMEDOWN % 8)))) {
++            return KEYCHECK_PRESSED_VOLUMEDOWN;
++        }
++        if ((keys & KEYCHECK_CHECK_VOLUMEUP) &&
++                (state[KEY_VOLUMEUP / 8] & (1 << (KEY_VOLUMEUP % 8)))) {
++            return KEYCHECK_PRESSED_VOLUMEUP;
++        }
++    }
++    return 0;
++}
++
+ int main(int argc, char* argv[])
+ {
+     int i;
+@@ -218,6 +241,11 @@ int main(int argc, char* argv[])
+         }
+     }
+ 
++    res = held_key(keys);
++    if (res != 0) {
++        return res;
++    }
++
+     while (1) {
+         poll(ufds, nfds, -1);
+         if (ufds[0].revents & POLLIN) {
